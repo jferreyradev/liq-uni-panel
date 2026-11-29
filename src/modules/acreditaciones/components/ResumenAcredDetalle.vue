@@ -65,45 +65,38 @@ const getPeriodo = (per) => {
 
 const headers = [
   { title: "Acciones", key: "acciones", sortable: false, align: "center", width: "90px" },
-  { title: "Bloqueo", key: "BLOQ", align: "center", width: "115px", sortable: true },
-  { title: "Tipo", key: "ESLEY", align: "center", width: "105px", sortable: true },
-  { title: "Orden", key: "ORDEN", align: "end", sortable: true },
-  { title: "Documento", key: "DOCUMENTO", align: "start", sortable: true },
-  { title: "Apellido", key: "APELLIDO", align: "start", sortable: true },
-  { title: "Nombre", key: "NOMBRE", align: "start", sortable: true },
-  { title: "Neto", key: "NETO", align: "end", sortable: true },
-  { title: "CBU", key: "CBU", align: "start", sortable: true },
-  { title: "Haberes", key: "HABERES", align: "end", sortable: true },
-  { title: "Retenciones", key: "RETENCIONES", align: "end", sortable: true },
-  { title: "Liquidación Id", key: "LIQUIDACIONID", align: "end", sortable: true },
-  { title: "Adicional", key: "GRUPOADICIONALID", align: "end", sortable: true },
-  { title: "Periodo", key: "PERIODO", align: "start", sortable: true },
-  { title: "Fecha dev", key: "FECHADEV", align: "start", sortable: true },
-  { title: "Repartición", key: "REPARTICIONID", align: "end", sortable: true },
-  { title: "Afiliado", key: "AFILIADO", align: "end", sortable: true },
-  { title: "CUIL", key: "CUIL", align: "start", sortable: true },
-  { title: "Uni Org", key: "UNIORG", align: "end", sortable: true },
+  { title: "Bloqueo", key: "Bloq", value: (item) => item.Bloq ?? item.BLOQ ?? item.BLOQUEADO, align: "center", width: "115px", sortable: true },
+  { title: "Orden", key: "Orden", value: (item) => item.Orden ?? item.ORDEN, align: "end", sortable: true },
+  { title: "CUIL", key: "CUIL", value: (item) => item.CUIL ?? item.cuil, align: "start", sortable: true },
+  { title: "Apellido", key: "Apellido", value: (item) => item.Apellido ?? item.APELLIDO, align: "start", sortable: true },
+  { title: "Nombre", key: "Nombre", value: (item) => item.Nombre ?? item.NOMBRE, align: "start", sortable: true },
+  { title: "Neto", key: "Neto", value: (item) => item.Neto ?? item.NETO, align: "end", sortable: true },
+  { title: "Haberes", key: "Haberes", value: (item) => item.Haberes ?? item.HABERES, align: "end", sortable: true },
+  { title: "Retenciones", key: "Retenciones", value: (item) => item.Retenciones ?? item.RETENCIONES ?? item.RETEN, align: "end", sortable: true },
+  { title: "CBU", key: "CBU", value: (item) => item.CBU ?? item.cbu, align: "start", sortable: true },
+  { title: "Entidad", key: "Entidad", value: (item) => item.Entidad ?? item.ENTIDAD ?? item.nombre, align: "start", sortable: true },
+  { title: "Uni Org", key: "UniOrg", value: (item) => item.UniOrg ?? item.UNIORG ?? item.NROGRAL, align: "end", sortable: true },
 ];
 
 const itemsFiltrados = computed(() => {
   if (!data.value || !Array.isArray(data.value)) return [];
   if (filtroEstado.value === "activos") {
-    return data.value.filter((x) => Number(x.BLOQ) === 0);
+    return data.value.filter((x) => Number(x.Bloq ?? x.BLOQ ?? x.BLOQUEADO) === 0);
   }
   if (filtroEstado.value === "bloqueados") {
-    return data.value.filter((x) => Number(x.BLOQ) === 1);
+    return data.value.filter((x) => Number(x.Bloq ?? x.BLOQ ?? x.BLOQUEADO) === 1);
   }
   return data.value;
 });
 
 const totalActivos = computed(() => {
   if (!data.value || !Array.isArray(data.value)) return 0;
-  return data.value.filter((x) => Number(x.BLOQ) === 0).length;
+  return data.value.filter((x) => Number(x.Bloq ?? x.BLOQ ?? x.BLOQUEADO) === 0).length;
 });
 
 const totalBloqueados = computed(() => {
   if (!data.value || !Array.isArray(data.value)) return 0;
-  return data.value.filter((x) => Number(x.BLOQ) === 1).length;
+  return data.value.filter((x) => Number(x.Bloq ?? x.BLOQ ?? x.BLOQUEADO) === 1).length;
 });
 
 function abrirConfirmacionIndividual(item) {
@@ -184,46 +177,32 @@ function exportFile() {
 
   const map1 = (itemsFiltrados.value || data.value).map((x) => {
     return [
-      x.GRUPOADICIONALID,
-      getVto(x.PERIODO),
-      getVto(x.FECHADEV),
-      x.LIQUIDACIONID,
-      x.DOCUMENTO,
-      x.APELLIDO,
-      x.NOMBRE,
-      x.REPARTICIONID,
-      x.ORDEN,
-      x.AFILIADO,
-      x.CUIL,
-      x.CBU,
-      x.HABERES,
-      x.RETENCIONES,
-      x.NETO,
-      x.UNIORG,
-      x.BLOQ,
-      x.ESLEY,
+      x.Orden ?? x.ORDEN,
+      x.CUIL ?? x.cuil,
+      x.Apellido ?? x.APELLIDO,
+      x.Nombre ?? x.NOMBRE,
+      x.Haberes ?? x.HABERES,
+      x.Retenciones ?? x.RETENCIONES ?? x.RETEN,
+      x.Neto ?? x.NETO,
+      x.CBU ?? x.cbu,
+      x.Entidad ?? x.ENTIDAD ?? x.nombre,
+      x.UniOrg ?? x.UNIORG ?? x.NROGRAL,
+      x.Bloq ?? x.BLOQ ?? x.BLOQUEADO,
     ];
   });
 
   const titulosTabla = [
-    "Grupo Adicional",
-    "Periodo",
-    "Fecha dev",
-    "Liquidacion Id",
-    "Documento",
+    "Orden",
+    "CUIL",
     "Apellido",
     "Nombre",
-    "Reparticion",
-    "Orden",
-    "Afiliado",
-    "CUIL",
-    "CBU",
     "Haberes",
     "Retenciones",
     "Neto",
+    "CBU",
+    "Entidad",
     "Uni Org",
-    "Bloqueo",
-    "Es Ley",
+    "Bloq",
   ];
   const filtros = store.liqString;
   const tituloReporte = "Detalle Acreditaciones";
@@ -232,23 +211,15 @@ function exportFile() {
 
   ws["!cols"] = [
     { wch: 10 },
-    { wch: 10 },
-    { wch: 10 },
-    { wch: 15 },
-    { wch: 10 },
     { wch: 15 },
     { wch: 20 },
-    { wch: 10 },
-    { wch: 10 },
-    { wch: 10 },
-    { wch: 25 },
-    { wch: 25 },
     { wch: 20 },
     { wch: 15 },
     { wch: 15 },
     { wch: 15 },
-    { wch: 10 },
-    { wch: 10 },
+    { wch: 25 },
+    { wch: 20 },
+    { wch: 15 },
     { wch: 10 },
   ];
   const wb = utils.book_new();
@@ -365,7 +336,7 @@ function exportFile() {
           v-model="seleccionados"
           show-select
           return-object
-          item-value="LIQUIDACIONID"
+          :item-value="(item) => item.Orden ?? item.ORDEN ?? item.LIQUIDACIONID"
           class="text-caption border rounded elevation-1"
           hover
           density="compact"
@@ -384,7 +355,7 @@ function exportFile() {
                   size="x-small"
                   color="warning"
                   variant="text"
-                  :loading="bloqueandoId === item.LIQUIDACIONID"
+                  :loading="bloqueandoId === (item.Orden ?? item.ORDEN ?? item.LIQUIDACIONID)"
                   @click.stop="abrirConfirmacionIndividual(item)"
                 />
               </template>
@@ -392,64 +363,53 @@ function exportFile() {
           </template>
 
           <!-- Slot Bloqueo -->
-          <template #[`item.BLOQ`]="{ item }">
+          <template #[`item.Bloq`]="{ item }">
             <v-chip
               size="x-small"
-              :color="Number(item.BLOQ) === 1 ? 'error' : 'success'"
-              :variant="Number(item.BLOQ) === 1 ? 'flat' : 'tonal'"
+              :color="Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1 ? 'error' : 'success'"
+              :variant="Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1 ? 'flat' : 'tonal'"
               class="font-weight-medium"
             >
               <v-icon start size="x-small">
-                {{ Number(item.BLOQ) === 1 ? "mdi-lock" : "mdi-check-circle" }}
+                {{ Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1 ? "mdi-lock" : "mdi-check-circle" }}
               </v-icon>
-              {{ Number(item.BLOQ) === 1 ? "Bloqueado" : "Activo" }}
-            </v-chip>
-          </template>
-
-          <!-- Slot Es Ley -->
-          <template #[`item.ESLEY`]="{ item }">
-            <v-chip
-              size="x-small"
-              :color="Number(item.ESLEY) === 1 ? 'info' : 'secondary'"
-              variant="outlined"
-            >
-              {{ Number(item.ESLEY) === 1 ? "Ley" : "Efectivo" }}
+              {{ Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1 ? "Bloqueado" : "Activo" }}
             </v-chip>
           </template>
 
           <!-- Slot Orden -->
-          <template #[`item.ORDEN`]="{ item }">
-            <span class="font-weight-bold text-primary">#{{ item.ORDEN }}</span>
+          <template #[`item.Orden`]="{ item }">
+            <span class="font-weight-bold text-primary">#{{ item.Orden ?? item.ORDEN }}</span>
           </template>
 
           <!-- Slot Neto -->
-          <template #[`item.NETO`]="{ item }">
-            <span class="font-weight-bold text-success">{{ financial(item.NETO) }}</span>
+          <template #[`item.Neto`]="{ item }">
+            <span class="font-weight-bold text-success">{{ financial(item.Neto ?? item.NETO) }}</span>
           </template>
 
           <!-- Slot Haberes -->
-          <template #[`item.HABERES`]="{ item }">
-            <span>{{ financial(item.HABERES) }}</span>
+          <template #[`item.Haberes`]="{ item }">
+            <span>{{ financial(item.Haberes ?? item.HABERES) }}</span>
           </template>
 
           <!-- Slot Retenciones -->
-          <template #[`item.RETENCIONES`]="{ item }">
-            <span>{{ financial(item.RETENCIONES) }}</span>
+          <template #[`item.Retenciones`]="{ item }">
+            <span>{{ financial(item.Retenciones ?? item.RETENCIONES ?? item.RETEN) }}</span>
           </template>
 
           <!-- Slot CBU -->
           <template #[`item.CBU`]="{ item }">
-            <span class="font-mono text-caption">{{ item.CBU || "-" }}</span>
+            <span class="font-mono text-caption">{{ item.CBU ?? item.cbu ?? "-" }}</span>
           </template>
 
-          <!-- Slot Periodo -->
-          <template #[`item.PERIODO`]="{ item }">
-            <span>{{ getVto(item.PERIODO) }}</span>
+          <!-- Slot Entidad -->
+          <template #[`item.Entidad`]="{ item }">
+            <span>{{ item.Entidad ?? item.ENTIDAD ?? item.nombre ?? "-" }}</span>
           </template>
 
-          <!-- Slot Fecha dev -->
-          <template #[`item.FECHADEV`]="{ item }">
-            <span>{{ getVto(item.FECHADEV) }}</span>
+          <!-- Slot Uni Org -->
+          <template #[`item.UniOrg`]="{ item }">
+            <span>{{ item.UniOrg ?? item.UNIORG ?? item.NROGRAL ?? "-" }}</span>
           </template>
         </v-data-table>
       </div>

@@ -122,6 +122,35 @@ describe("acreditacionDescargas service", () => {
       expect(fileName).toBe("202611M0_DetAcred_Efe.xlsx");
     });
 
+    it("soporta la nueva estructura de consulta (Orden, CUIL, Apellido, Nombre, Haberes, Retenciones, Neto, CBU, Entidad, UniOrg, Bloq)", async () => {
+      mockLeerDatos.mockResolvedValueOnce({
+        operacionOk: true,
+        datos: [
+          {
+            Orden: 261,
+            CUIL: "20124144516",
+            Apellido: "DIAZ",
+            Nombre: "PEDRO PABLO",
+            Haberes: 1178200.07,
+            Retenciones: 96075.88,
+            Neto: 1082124.19,
+            CBU: "2850600140081000535857",
+            Entidad: "BANCO MACRO S.A.",
+            UniOrg: 2,
+            Bloq: 0,
+          },
+        ],
+      });
+
+      const fileName = await descargarDetalleExcel(mockStore);
+
+      expect(mockLeerDatos).toHaveBeenCalledWith(
+        `view/detalleAcred?${mockStore.filterStringLey}`
+      );
+      expect(mockWriteFileXLSX).toHaveBeenCalledTimes(1);
+      expect(fileName).toBe("202611M0_DetAcred_Efe.xlsx");
+    });
+
     it("lanza un error si el backend responde con error", async () => {
       mockLeerDatos.mockResolvedValueOnce({
         operacionOk: false,

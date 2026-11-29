@@ -20,8 +20,8 @@ export const reglaCbusAcreditacion = {
 
     const inconsistencias = res.datos
       .filter((x) => {
-        const neto = Number(x.NETO) || 0;
-        const cbu = String(x.CBU || "").trim();
+        const neto = Number(x.Neto ?? x.NETO) || 0;
+        const cbu = String(x.CBU ?? x.cbu ?? "").trim();
         // Solo aplica si cobra neto positivo
         if (neto <= 0) return false;
         if (cbu.length === 0) return true;
@@ -29,7 +29,7 @@ export const reglaCbusAcreditacion = {
         return !esCbuValido(cbu);
       })
       .map((x) => {
-        const cbu = String(x.CBU || "").trim();
+        const cbu = String(x.CBU ?? x.cbu ?? "").trim();
         let motivo = "CBU vacío (el banco rechazará la acreditación)";
         if (cbu.length > 0 && cbu.length !== 22) {
           motivo = `Longitud inválida: ${cbu.length} dígitos (debe tener exactamente 22)`;
@@ -39,12 +39,12 @@ export const reglaCbusAcreditacion = {
 
         return {
           codigo: "VAL-002",
-          documento: x.DOCUMENTO,
-          apellido: x.APELLIDO,
-          nombre: x.NOMBRE,
-          orden: x.ORDEN,
-          cuil: x.CUIL,
-          neto: Number(x.NETO) || 0,
+          documento: x.DOCUMENTO || x.CUIL || x.cuil,
+          apellido: x.Apellido ?? x.APELLIDO,
+          nombre: x.Nombre ?? x.NOMBRE,
+          orden: x.Orden ?? x.ORDEN,
+          cuil: x.CUIL ?? x.cuil,
+          neto: Number(x.Neto ?? x.NETO) || 0,
           valorObservado: cbu ? `CBU: ${cbu}` : "(Vacío)",
           motivo,
           sugerencia: "Cargar o corregir el CBU bancario de 22 dígitos en el legajo del agente",
