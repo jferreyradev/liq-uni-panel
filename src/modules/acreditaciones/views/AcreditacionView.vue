@@ -14,10 +14,24 @@ import {
   descargarArchivoBancoTxt,
   descargarTodosArchivos,
 } from "../services/acreditacionDescargas.js";
+import { useValidaciones, ValidacionesDialog } from "@/modules/validaciones";
 
 const route = useRoute();
 const store = useFilterStore();
 const { apiBase, getBoletasHeaders, buildApiHeaders } = useEndPoints();
+
+const {
+  validando: validandoCuentas,
+  resultados: resultadosValidacion,
+  ejecutarValidaciones,
+} = useValidaciones({ ambito: "acreditaciones" });
+
+const dialogoValidaciones = ref(false);
+
+async function onValidarCuentas() {
+  await ejecutarValidaciones({ store });
+  dialogoValidaciones.value = true;
+}
 
 const tabActiva = ref(route.query.tab || "bloqueo");
 
@@ -119,8 +133,19 @@ async function onDescargarTodos() {
           <span class="text-h6 font-weight-bold">Acreditaciones Bancarias</span>
         </div>
 
-        <!-- Menú Desplegable con Todos los Archivos -->
+        <!-- Menú Desplegable con Todos los Archivos y Botón de Validación -->
         <div class="d-flex align-center ga-2 mt-2 mt-sm-0">
+          <v-btn
+            color="white"
+            variant="outlined"
+            prepend-icon="mdi-shield-check"
+            class="font-weight-bold"
+            :loading="validandoCuentas"
+            @click="onValidarCuentas"
+          >
+            Validar Cuentas
+          </v-btn>
+
           <v-menu location="bottom end">
             <template #activator="{ props: menuProps }">
               <v-btn
@@ -306,5 +331,11 @@ async function onDescargarTodos() {
         <ArchAcred />
       </v-window-item>
     </v-window>
+
+    <!-- Diálogo Modal de Validación de Cuentas Bancarias -->
+    <ValidacionesDialog
+      v-model="dialogoValidaciones"
+      :resultados="resultadosValidacion"
+    />
   </v-container>
 </template>

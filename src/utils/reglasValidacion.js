@@ -1,3 +1,15 @@
+import {
+  reglaCbu,
+  esCbuValido,
+  reglaCuil,
+  esCuilValido,
+  reglaMontoPositivo,
+  reglaMontoNoNegativo,
+  reglaPorcentaje,
+} from "@/modules/validaciones/entradas";
+
+export { esCbuValido, esCuilValido };
+
 export const rules = {
   required: [
     (value) => {
@@ -89,5 +101,10 @@ export const rules = {
       if (/^[0-9]+([.,][0-9]+)?$/.test(value)) return true
       return 'Número decimal inválido'
     }
-  ]
+  ],
+  cbu: reglaCbu,
+  cuil: reglaCuil,
+  montoPositivo: reglaMontoPositivo,
+  montoNoNegativo: reglaMontoNoNegativo,
+  porcentaje: reglaPorcentaje
 }

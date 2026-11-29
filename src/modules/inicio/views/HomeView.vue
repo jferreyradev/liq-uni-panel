@@ -84,6 +84,14 @@ const modules = [
     icon: 'mdi-chart-box-outline',
     color: 'cyan-darken-3',
     route: '/repo'
+  },
+  {
+    title: 'Validaciones y Control',
+    description: 'Control de consistencia, auditoría y validación previa de liquidaciones',
+    icon: 'mdi-shield-search',
+    color: 'deep-purple-darken-1',
+    route: '/validaciones',
+    isNew: true
   }
 ]
 </script>

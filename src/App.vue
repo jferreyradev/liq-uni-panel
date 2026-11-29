@@ -30,7 +30,8 @@ const allModules = [
   { title: 'Acreditaciones', route: '/acredit', icon: 'mdi-bank-transfer' },
   { title: 'Previsional', route: '/prevision', icon: 'mdi-shield-check' },
   { title: 'Obra Social IPSST', route: '/ipsst', icon: 'mdi-hospital-box' },
-  { title: 'Reportes y Planillas', route: '/repo', icon: 'mdi-chart-box-outline' }
+  { title: 'Reportes y Planillas', route: '/repo', icon: 'mdi-chart-box-outline' },
+  { title: 'Validaciones y Control', route: '/validaciones', icon: 'mdi-shield-search', isNew: true }
 ]
 
 function getMenuIcon(path, descripcion = '') {
@@ -39,6 +40,7 @@ function getMenuIcon(path, descripcion = '') {
   const match = allModules.find((m) => m.route === p)
   if (match) return match.icon
   if (p === '/' || d.includes('inicio')) return 'mdi-home'
+  if (p.includes('validac') || d.includes('validac')) return 'mdi-shield-search'
   if (p.includes('panel') || d.includes('panel')) return 'mdi-view-dashboard'
   if (p.includes('boleta') || d.includes('boleta')) return 'mdi-file-document-outline'
   if (p.includes('agente') || d.includes('agente')) return 'mdi-account-group'

@@ -12,6 +12,9 @@ vi.mock("vue-router", () => ({
   useRoute: () => ({
     query: { tab: "bloqueo" },
   }),
+  useRouter: () => ({
+    push: vi.fn(),
+  }),
 }));
 
 vi.mock("@/stores/filterStore", () => ({

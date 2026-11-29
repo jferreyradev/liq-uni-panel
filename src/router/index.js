@@ -13,6 +13,7 @@ import { previsionalRoutes } from "@/modules/previsional/routes";
 import { ipsstRoutes } from "@/modules/ipsst/routes";
 import { reportesRoutes } from "@/modules/reportes/routes";
 import { acreditacionesRoutes } from "@/modules/acreditaciones/routes";
+import { validacionesRoutes } from "@/modules/validaciones/routes";
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -29,6 +30,7 @@ const router = createRouter({
     ...ipsstRoutes,
     ...reportesRoutes,
     ...acreditacionesRoutes,
+    ...validacionesRoutes,
   ],
 });
 

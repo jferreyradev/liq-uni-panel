@@ -233,10 +233,7 @@ function estableceLocalidad(item) {
                       hide-details="auto"
                       label="CUIL"
                       lazy-validation
-                      :rules="[
-                        (val) => rules.longitudEntreONull(val, 11, 11),
-                        ...rules.number,
-                      ]"
+                      :rules="[...rules.cuil]"
                     ></v-text-field>
                   </v-col>
                 </v-row>
@@ -445,10 +442,7 @@ function estableceLocalidad(item) {
                       label="CBU"
                       placeholder="Ingrese los 22 dígitos del CBU"
                       lazy-validation
-                      :rules="[
-                        (val) => rules.longitudEntreONull(val, 20, 50),
-                        ...rules.number,
-                      ]"
+                      :rules="[...rules.cbu]"
                     ></v-text-field>
                   </v-col>
                   <v-col cols="12" md="6">
