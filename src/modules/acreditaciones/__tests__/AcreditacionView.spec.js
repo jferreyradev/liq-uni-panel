@@ -91,6 +91,22 @@ describe("AcreditacionView", () => {
     expect(wrapper.text()).toContain("Descargar Todo");
   });
 
+  it("no muestra pestaña de bloqueo, inicia en pestaña detalle y contiene enlace a /agentes", () => {
+    const wrapper = mount(AcreditacionView);
+
+    expect(wrapper.text()).not.toContain("1. Bloquear Liquidaciones");
+    expect(wrapper.text()).toContain("1. Detalle y Excel");
+    expect(wrapper.text()).toContain("2. Resumen General");
+    expect(wrapper.text()).toContain("3. Archivo Bancario TXT");
+    expect(wrapper.text()).toContain("Bloquear en Agentes");
+    expect(wrapper.vm.tabActiva).toBe("detalle");
+
+    const botonesAgentes = wrapper
+      .findAllComponents({ name: "VBtn" })
+      .filter((btn) => btn.props("to") === "/agentes");
+    expect(botonesAgentes.length).toBeGreaterThan(0);
+  });
+
   it("dispara la descarga de Resumen al hacer clic en el botón", async () => {
     mockDescargarResumenExcel.mockResolvedValueOnce("Resumen_Acred_Noviembre_2026.xlsx");
     const wrapper = mount(AcreditacionView);
