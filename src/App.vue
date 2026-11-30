@@ -142,6 +142,12 @@ const navItems = computed(() => {
     list.push({ IDMENU: 9, DESCRIPCION: 'Cargos y conceptos a liq.', PATH: '/conceptos' })
   }
 
+  if (!seenPaths.has('/ipsst') && !seenTitles.has('obra social ipsst')) {
+    seenPaths.add('/ipsst')
+    seenTitles.add('obra social ipsst')
+    list.push({ IDMENU: 10, DESCRIPCION: 'Obra Social IPSST', PATH: '/ipsst' })
+  }
+
   return list
 })
 
