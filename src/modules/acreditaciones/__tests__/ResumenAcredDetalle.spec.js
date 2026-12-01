@@ -98,8 +98,11 @@ describe("ResumenAcredDetalle - Bloqueo de Cuenta Banco", () => {
     });
     mockEjecutarSP.mockResolvedValue({
       operacionOk: true,
-      salida: 0,
+      valorError: 0,
+      valorSalida: 0,
+      errorMsg: "",
       estado: 200,
+      out: { vError: 0, vErrorMsg: "" },
     });
   });
 
@@ -112,13 +115,14 @@ describe("ResumenAcredDetalle - Bloqueo de Cuenta Banco", () => {
     expect(wrapper.find("input").exists()).toBe(true);
   });
 
-  it("permite abrir el diálogo de confirmación individual y ejecutar sp/acred_bloquearCtaBco", async () => {
+  it("permite abrir el diálogo de confirmación individual y ejecutar sp/fn_bloquearCtaBco", async () => {
     const wrapper = mount(ResumenAcredDetalle);
     await flushPromises();
 
-    // Invocar acción individual de la fila 1 (Orden 261, Efectivo vESLEY: 0)
+    // Invocar acción individual de la fila 1 (Orden 261, Activo BLOQ: 0 -> bloquear)
     wrapper.vm.abrirConfirmacionIndividual(mockItems[0]);
     expect(wrapper.vm.mostrarDialogoBloqueo).toBe(true);
+    expect(wrapper.vm.esDesbloqueo).toBe(false);
     expect(wrapper.vm.itemsABloquear).toHaveLength(1);
     expect(wrapper.vm.itemsABloquear[0].ORDEN).toBe(261);
 
@@ -127,7 +131,7 @@ describe("ResumenAcredDetalle - Bloqueo de Cuenta Banco", () => {
     await flushPromises();
 
     expect(mockEjecutarSP).toHaveBeenCalledWith(
-      "sp/acred_bloquearCtaBco",
+      "sp/fn_bloquearCtaBco",
       expect.objectContaining({
         vIDREP: 400,
         vORDEN: 261,
@@ -142,13 +146,37 @@ describe("ResumenAcredDetalle - Bloqueo de Cuenta Banco", () => {
     expect(wrapper.vm.alertTipo).toBe("success");
   });
 
+  it("detecta un registro bloqueado (BLOQ: 1) y ejecuta sp/fn_desbloquearCtaBco", async () => {
+    const wrapper = mount(ResumenAcredDetalle);
+    await flushPromises();
+
+    // Fila 2 tiene BLOQ: 1 -> abre automáticamente en modo desbloquear
+    wrapper.vm.abrirConfirmacionIndividual(mockItems[1]);
+    expect(wrapper.vm.esDesbloqueo).toBe(true);
+    expect(wrapper.vm.spActual).toBe("sp/fn_desbloquearCtaBco");
+
+    await wrapper.vm.ejecutarBloqueoCtaBco();
+    await flushPromises();
+
+    expect(mockEjecutarSP).toHaveBeenCalledWith(
+      "sp/fn_desbloquearCtaBco",
+      expect.objectContaining({
+        vIDREP: 400,
+        vORDEN: 14,
+        vESLEY: 1,
+      })
+    );
+    expect(wrapper.vm.mostrarAlert).toBe(true);
+    expect(wrapper.vm.alertTipo).toBe("success");
+  });
+
   it("permite seleccionar múltiples liquidaciones y bloquearlas para Ley (vESLEY: 1)", async () => {
     const wrapper = mount(ResumenAcredDetalle);
     await flushPromises();
 
     // Seleccionar los 2 ítems
     wrapper.vm.seleccionados = [...mockItems];
-    wrapper.vm.abrirConfirmacionMultiple();
+    wrapper.vm.abrirConfirmacionMultiple("bloquear");
 
     expect(wrapper.vm.mostrarDialogoBloqueo).toBe(true);
     expect(wrapper.vm.itemsABloquear).toHaveLength(2);
@@ -164,7 +192,7 @@ describe("ResumenAcredDetalle - Bloqueo de Cuenta Banco", () => {
     // Primer llamado con vESLEY = 1
     expect(mockEjecutarSP).toHaveBeenNthCalledWith(
       1,
-      "sp/acred_bloquearCtaBco",
+      "sp/fn_bloquearCtaBco",
       expect.objectContaining({
         vIDREP: 400,
         vORDEN: 261,
@@ -175,7 +203,7 @@ describe("ResumenAcredDetalle - Bloqueo de Cuenta Banco", () => {
     // Segundo llamado con vESLEY = 1
     expect(mockEjecutarSP).toHaveBeenNthCalledWith(
       2,
-      "sp/acred_bloquearCtaBco",
+      "sp/fn_bloquearCtaBco",
       expect.objectContaining({
         vIDREP: 400,
         vORDEN: 14,
@@ -202,11 +230,12 @@ describe("ResumenAcredDetalle - Bloqueo de Cuenta Banco", () => {
     expect(wrapper.vm.itemsFiltrados[0].ORDEN).toBe(14);
   });
 
-  it("maneja errores del backend al ejecutar sp/acred_bloquearCtaBco", async () => {
+  it("maneja errores de salida del backend al ejecutar sp/fn_bloquearCtaBco", async () => {
     mockEjecutarSP.mockResolvedValueOnce({
-      operacionOk: false,
-      salida: 1,
-      errmsg: "Cuenta ya bloqueada o error en base de datos",
+      operacionOk: true,
+      valorError: 1,
+      errorMsg: "Cuenta ya bloqueada o error en base de datos",
+      out: { vError: 1, vErrorMsg: "Cuenta ya bloqueada o error en base de datos" },
     });
 
     const wrapper = mount(ResumenAcredDetalle);

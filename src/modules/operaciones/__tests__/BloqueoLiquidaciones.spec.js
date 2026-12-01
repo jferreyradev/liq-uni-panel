@@ -93,8 +93,11 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     });
     mockEjecutarSP.mockResolvedValue({
       operacionOk: true,
-      salida: 0,
+      valorError: 0,
+      valorSalida: 0,
+      errorMsg: "",
       estado: 200,
+      out: { vError: 0, vErrorMsg: "" },
     });
   });
 
@@ -102,8 +105,9 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     const wrapper = mount(BloqueoLiquidaciones);
     await flushPromises();
 
-    expect(wrapper.text()).toContain("Bloqueo de Liquidaciones para Acreditación Bancaria");
-    expect(wrapper.text()).toContain("sp/acred_bloquearCtaBco");
+    expect(wrapper.text()).toContain("Bloqueo y Desbloqueo de Liquidaciones para Acreditación Bancaria");
+    expect(wrapper.text()).toContain("sp/fn_bloquearCtaBco");
+    expect(wrapper.text()).toContain("sp/fn_desbloquearCtaBco");
     expect(wrapper.text()).toContain("Buscar cargo");
     expect(wrapper.text()).toContain("Bloquear como:");
   });
@@ -135,11 +139,11 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     expect(wrapper.vm.descripcionModoBloqueo).toBe("Ambos (Efectivo y Ley)");
   });
 
-  it("permite bloquear una liquidación individual vía sp/acred_bloquearCtaBco", async () => {
+  it("permite bloquear una liquidación individual vía sp/fn_bloquearCtaBco", async () => {
     const wrapper = mount(BloqueoLiquidaciones);
     await flushPromises();
 
-    wrapper.vm.abrirConfirmacionIndividual(mockItems[0]);
+    wrapper.vm.abrirConfirmacionIndividual(mockItems[0], "bloquear");
     expect(wrapper.vm.mostrarDialogoBloqueo).toBe(true);
     expect(wrapper.vm.itemsABloquear).toHaveLength(1);
 
@@ -147,7 +151,7 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     await flushPromises();
 
     expect(mockEjecutarSP).toHaveBeenCalledWith(
-      "sp/acred_bloquearCtaBco",
+      "sp/fn_bloquearCtaBco",
       expect.objectContaining({
         vIDREP: 400,
         vORDEN: 914,
@@ -162,12 +166,64 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     expect(wrapper.vm.alertTipo).toBe("success");
   });
 
+  it("permite desbloquear una liquidación individual vía sp/fn_desbloquearCtaBco", async () => {
+    mockEjecutarSP.mockResolvedValueOnce({
+      operacionOk: true,
+      valorError: 0,
+      errorMsg: "Cuenta desbloqueada correctamente",
+      out: { vError: 0, vErrorMsg: "Cuenta desbloqueada correctamente" },
+    });
+
+    const wrapper = mount(BloqueoLiquidaciones);
+    await flushPromises();
+
+    wrapper.vm.abrirConfirmacionIndividual(mockItems[0], "desbloquear");
+    expect(wrapper.vm.esDesbloqueo).toBe(true);
+    expect(wrapper.vm.spActual).toBe("sp/fn_desbloquearCtaBco");
+
+    await wrapper.vm.ejecutarBloqueoCtaBco();
+    await flushPromises();
+
+    expect(mockEjecutarSP).toHaveBeenCalledWith(
+      "sp/fn_desbloquearCtaBco",
+      expect.objectContaining({
+        vIDREP: 400,
+        vORDEN: 914,
+        vESLEY: 0,
+      })
+    );
+    expect(wrapper.vm.mostrarAlert).toBe(true);
+    expect(wrapper.vm.alertTipo).toBe("success");
+    expect(wrapper.vm.alertMensaje).toContain("Cuenta desbloqueada correctamente");
+  });
+
+  it("reporta error de negocio cuando los valores de salida indican vError distinto de 0", async () => {
+    mockEjecutarSP.mockResolvedValueOnce({
+      operacionOk: true,
+      valorError: 2,
+      errorMsg: "No existe acreditación para el cargo indicado",
+      out: { vError: 2, vErrorMsg: "No existe acreditación para el cargo indicado" },
+    });
+
+    const wrapper = mount(BloqueoLiquidaciones);
+    await flushPromises();
+
+    wrapper.vm.abrirConfirmacionIndividual(mockItems[0], "bloquear");
+    await wrapper.vm.ejecutarBloqueoCtaBco();
+    await flushPromises();
+
+    expect(wrapper.vm.mostrarAlert).toBe(true);
+    expect(wrapper.vm.alertTipo).toBe("error");
+    expect(wrapper.vm.alertMensaje).toContain("Código 2");
+    expect(wrapper.vm.alertMensaje).toContain("No existe acreditación para el cargo indicado");
+  });
+
   it("permite seleccionar múltiples liquidaciones y forzar bloqueo para Ley Especial (vESLEY: 1)", async () => {
     const wrapper = mount(BloqueoLiquidaciones);
     await flushPromises();
 
     wrapper.vm.seleccionados = [...mockItems];
-    wrapper.vm.abrirConfirmacionMultiple();
+    wrapper.vm.abrirConfirmacionMultiple("bloquear");
 
     expect(wrapper.vm.mostrarDialogoBloqueo).toBe(true);
     expect(wrapper.vm.itemsABloquear).toHaveLength(2);
@@ -179,7 +235,7 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     expect(mockEjecutarSP).toHaveBeenCalledTimes(2);
     expect(mockEjecutarSP).toHaveBeenNthCalledWith(
       1,
-      "sp/acred_bloquearCtaBco",
+      "sp/fn_bloquearCtaBco",
       expect.objectContaining({
         vORDEN: 914,
         vESLEY: 1,
@@ -187,7 +243,7 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     );
     expect(mockEjecutarSP).toHaveBeenNthCalledWith(
       2,
-      "sp/acred_bloquearCtaBco",
+      "sp/fn_bloquearCtaBco",
       expect.objectContaining({
         vORDEN: 924,
         vESLEY: 1,
@@ -199,7 +255,7 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     const wrapper = mount(BloqueoLiquidaciones);
     await flushPromises();
 
-    wrapper.vm.abrirConfirmacionIndividual(mockItems[0]);
+    wrapper.vm.abrirConfirmacionIndividual(mockItems[0], "bloquear");
     wrapper.vm.modoBloqueoEsLey = 2; // Ambos
 
     await wrapper.vm.ejecutarBloqueoCtaBco();
@@ -208,7 +264,7 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     expect(mockEjecutarSP).toHaveBeenCalledTimes(2);
     expect(mockEjecutarSP).toHaveBeenNthCalledWith(
       1,
-      "sp/acred_bloquearCtaBco",
+      "sp/fn_bloquearCtaBco",
       expect.objectContaining({
         vORDEN: 914,
         vESLEY: 0,
@@ -216,7 +272,7 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     );
     expect(mockEjecutarSP).toHaveBeenNthCalledWith(
       2,
-      "sp/acred_bloquearCtaBco",
+      "sp/fn_bloquearCtaBco",
       expect.objectContaining({
         vORDEN: 914,
         vESLEY: 1,

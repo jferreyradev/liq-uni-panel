@@ -8,6 +8,10 @@ import { financial, agregaTitulosExcel } from "@/utils/reportes.js";
 import { utils, writeFileXLSX } from "xlsx";
 import { generarNombreDetalleExcel } from "../services/acreditacionDescargas.js";
 import { ejecutarSP } from "@/shared/services/apiService";
+import { isSpOk, resolveSpErrorCode, extractSpMessage } from "@/utils/spRespuesta";
+
+const SP_BLOQUEAR = "sp/fn_bloquearCtaBco";
+const SP_DESBLOQUEAR = "sp/fn_desbloquearCtaBco";
 
 const { apiBase, getBoletasHeaders, buildApiHeaders } = useEndPoints();
 const store = useFilterStore();
@@ -18,13 +22,17 @@ const refreshTrigger = ref(0);
 const busquedaCargo = ref("");
 const filtroEstado = ref("todos"); // "todos" | "activos" | "bloqueados"
 
-// Selección y Diálogo de Bloqueo
+// Selección y Diálogo de Bloqueo / Desbloqueo
 const seleccionados = ref([]);
 const mostrarDialogoBloqueo = ref(false);
+const accionActual = ref("bloquear"); // "bloquear" | "desbloquear"
 const itemsABloquear = ref([]);
 const modoBloqueoEsLey = ref(store.ley ? 1 : 0);
 const isBloqueando = ref(false);
 const bloqueandoId = ref(null);
+
+const esDesbloqueo = computed(() => accionActual.value === "desbloquear");
+const spActual = computed(() => (esDesbloqueo.value ? SP_DESBLOQUEAR : SP_BLOQUEAR));
 
 // Alertas
 const mostrarAlert = ref(false);
@@ -99,14 +107,17 @@ const totalBloqueados = computed(() => {
   return data.value.filter((x) => Number(x.Bloq ?? x.BLOQ ?? x.BLOQUEADO) === 1).length;
 });
 
-function abrirConfirmacionIndividual(item) {
+function abrirConfirmacionIndividual(item, accion = null) {
+  const estaBloqueado = Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1;
+  accionActual.value = accion || (estaBloqueado ? "desbloquear" : "bloquear");
   itemsABloquear.value = [item];
   modoBloqueoEsLey.value = item.ESLEY !== undefined ? Number(item.ESLEY) : (store.ley ? 1 : 0);
   mostrarDialogoBloqueo.value = true;
 }
 
-function abrirConfirmacionMultiple() {
+function abrirConfirmacionMultiple(accion = "bloquear") {
   if (seleccionados.value.length === 0) return;
+  accionActual.value = accion === "desbloquear" ? "desbloquear" : "bloquear";
   itemsABloquear.value = [...seleccionados.value];
   modoBloqueoEsLey.value = store.ley ? 1 : 0;
   mostrarDialogoBloqueo.value = true;
@@ -120,9 +131,14 @@ async function ejecutarBloqueoCtaBco() {
   let exitosos = 0;
   let fallidos = 0;
   let ultimoError = "";
+  let ultimoMensajeOk = "";
+
+  const endpointSp = spActual.value;
+  const accionTexto = esDesbloqueo.value ? "desbloqueó" : "bloqueó";
+  const accionInfinitivo = esDesbloqueo.value ? "desbloquear" : "bloquear";
 
   for (const item of itemsABloquear.value) {
-    bloqueandoId.value = item.LIQUIDACIONID;
+    bloqueandoId.value = item.Orden ?? item.ORDEN ?? item.LIQUIDACIONID;
 
     let esLeyVal = item.ESLEY !== undefined ? Number(item.ESLEY) : (store.ley ? 1 : 0);
     if (modoBloqueoEsLey.value === 0) esLeyVal = 0;
@@ -130,7 +146,7 @@ async function ejecutarBloqueoCtaBco() {
 
     const payload = {
       vIDREP: item.REPARTICIONID || Number(store.serverIdRep) || 400,
-      vORDEN: item.ORDEN,
+      vORDEN: item.Orden ?? item.ORDEN,
       vTIPOLIQ: Number(store.tipoliq) || 1,
       vNROADI: item.GRUPOADICIONALID !== undefined ? Number(item.GRUPOADICIONALID) : (Number(store.nroadi) || 0),
       vPERIODO: item.PERIODO || store.periodoDMY,
@@ -139,12 +155,16 @@ async function ejecutarBloqueoCtaBco() {
     };
 
     try {
-      const res = await ejecutarSP("sp/acred_bloquearCtaBco", payload);
-      if (res && (res.operacionOk || res.salida === 0 || res.estado === 200)) {
+      const res = await ejecutarSP(endpointSp, payload);
+      if (isSpOk(res)) {
         exitosos++;
+        const msgOk = extractSpMessage(res, "");
+        if (msgOk) ultimoMensajeOk = msgOk;
       } else {
         fallidos++;
-        ultimoError = res?.errmsg || "Error al ejecutar el procedimiento";
+        const codigo = resolveSpErrorCode(res);
+        const detalle = extractSpMessage(res, "Error al ejecutar el procedimiento");
+        ultimoError = codigo && codigo !== -1 ? `(Código ${codigo}) ${detalle}` : detalle;
       }
     } catch (err) {
       fallidos++;
@@ -157,17 +177,18 @@ async function ejecutarBloqueoCtaBco() {
   mostrarDialogoBloqueo.value = false;
 
   if (exitosos > 0) {
+    const sufijoSalida = ultimoMensajeOk ? ` — ${ultimoMensajeOk}` : "";
     alertTipo.value = fallidos > 0 ? "warning" : "success";
     alertMensaje.value = fallidos > 0
       ? `Se procesaron ${exitosos} liquidaciones, pero fallaron ${fallidos}: ${ultimoError}`
-      : `Se bloqueó exitosamente la cuenta bancaria para ${exitosos} liquidación(es).`;
+      : `Se ${accionTexto} exitosamente la cuenta bancaria para ${exitosos} liquidación(es).${sufijoSalida}`;
     mostrarAlert.value = true;
     seleccionados.value = [];
     itemsABloquear.value = [];
     refreshTrigger.value++;
   } else {
     alertTipo.value = "error";
-    alertMensaje.value = `No se pudo bloquear la cuenta bancaria: ${ultimoError}`;
+    alertMensaje.value = `No se pudo ${accionInfinitivo} la cuenta bancaria: ${ultimoError}`;
     mostrarAlert.value = true;
   }
 }
@@ -312,19 +333,28 @@ function exportFile() {
                 </v-btn-toggle>
               </v-col>
 
-              <!-- Botón de Acción Masiva Bloquear -->
-              <v-col cols="12" sm="12" md="4" class="d-flex justify-end align-center ga-2">
-                <span v-if="seleccionados.length > 0" class="text-caption font-weight-bold text-primary">
-                  {{ seleccionados.length }} seleccionado(s)
-                </span>
+              <!-- Botones de Acción Masiva Bloquear / Desbloquear -->
+              <v-col cols="12" sm="12" md="4" class="d-flex justify-end align-center flex-wrap ga-2">
                 <v-btn
                   color="warning"
+                  size="small"
                   prepend-icon="mdi-lock-outline"
                   :disabled="seleccionados.length === 0 || isBloqueando"
-                  :loading="isBloqueando"
-                  @click="abrirConfirmacionMultiple"
+                  :loading="isBloqueando && !esDesbloqueo"
+                  @click="abrirConfirmacionMultiple('bloquear')"
                 >
-                  Bloquear Cta Banco ({{ seleccionados.length }})
+                  Bloquear ({{ seleccionados.length }})
+                </v-btn>
+                <v-btn
+                  color="success"
+                  variant="tonal"
+                  size="small"
+                  prepend-icon="mdi-lock-open-variant-outline"
+                  :disabled="seleccionados.length === 0 || isBloqueando"
+                  :loading="isBloqueando && esDesbloqueo"
+                  @click="abrirConfirmacionMultiple('desbloquear')"
+                >
+                  Desbloquear ({{ seleccionados.length }})
                 </v-btn>
               </v-col>
             </v-row>
@@ -347,13 +377,28 @@ function exportFile() {
         >
           <!-- Slot Acciones -->
           <template #[`item.acciones`]="{ item }">
-            <v-tooltip text="Bloquear cuenta bancaria de esta liquidación" location="top">
+            <v-tooltip
+              :text="
+                Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1
+                  ? 'Desbloquear cuenta bancaria de esta liquidación'
+                  : 'Bloquear cuenta bancaria de esta liquidación'
+              "
+              location="top"
+            >
               <template #activator="{ props: tooltipProps }">
                 <v-btn
                   v-bind="tooltipProps"
-                  icon="mdi-lock"
+                  :icon="
+                    Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1
+                      ? 'mdi-lock-open-variant'
+                      : 'mdi-lock'
+                  "
                   size="x-small"
-                  color="warning"
+                  :color="
+                    Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1
+                      ? 'success'
+                      : 'warning'
+                  "
                   variant="text"
                   :loading="bloqueandoId === (item.Orden ?? item.ORDEN ?? item.LIQUIDACIONID)"
                   @click.stop="abrirConfirmacionIndividual(item)"
@@ -415,29 +460,43 @@ function exportFile() {
       </div>
     </v-row>
 
-    <!-- Diálogo de Confirmación para Bloqueo de Cuenta Banco -->
+    <!-- Diálogo de Confirmación para Bloqueo / Desbloqueo de Cuenta Banco -->
     <v-dialog v-model="mostrarDialogoBloqueo" max-width="580px" persistent>
       <v-card rounded="lg">
-        <v-card-title class="d-flex align-center bg-warning-lighten-5 text-warning-darken-3 py-3 px-4">
-          <v-icon icon="mdi-shield-lock" class="me-2" color="warning" />
-          <span class="text-h6 font-weight-bold">Bloquear Cuenta Bancaria</span>
+        <v-card-title
+          class="d-flex align-center py-3 px-4"
+          :class="esDesbloqueo ? 'bg-green-lighten-5 text-green-darken-3' : 'bg-warning-lighten-5 text-warning-darken-3'"
+        >
+          <v-icon
+            :icon="esDesbloqueo ? 'mdi-lock-open-check' : 'mdi-shield-lock'"
+            class="me-2"
+            :color="esDesbloqueo ? 'success' : 'warning'"
+          />
+          <span class="text-h6 font-weight-bold">
+            {{ esDesbloqueo ? "Desbloquear Cuenta Bancaria" : "Bloquear Cuenta Bancaria" }}
+          </span>
         </v-card-title>
 
         <v-card-text class="pa-4">
           <p class="text-body-2 mb-3">
-            ¿Está seguro de bloquear la cuenta bancaria para
+            ¿Está seguro de {{ esDesbloqueo ? "desbloquear" : "bloquear" }} la cuenta bancaria para
             <strong>{{ itemsABloquear.length }} liquidación(es)</strong>
             correspondiente(s) al período <strong>{{ store.periodoString }}</strong>?
           </p>
 
           <v-alert type="info" variant="tonal" density="compact" class="mb-3 text-caption">
-            Procedimiento: <code>sp/acred_bloquearCtaBco</code>. Las liquidaciones bloqueadas se excluyen de la acreditación bancaria para el medio indicado.
+            Procedimiento: <code>{{ spActual }}</code>.
+            {{
+              esDesbloqueo
+                ? "Las liquidaciones desbloqueadas se vuelven a incluir en la acreditación bancaria para el medio indicado."
+                : "Las liquidaciones bloqueadas se excluyen de la acreditación bancaria para el medio indicado."
+            }}
           </v-alert>
 
-          <!-- Selector de Modo de Bloqueo (Ley o Efectivo) -->
+          <!-- Selector de Modo (Ley o Efectivo) -->
           <div class="border rounded pa-3 mb-3 bg-grey-lighten-5">
             <div class="text-caption font-weight-bold text-medium-emphasis mb-1">
-              Bloquear acreditación de:
+              {{ esDesbloqueo ? "Desbloquear" : "Bloquear" }} acreditación de:
             </div>
             <v-radio-group v-model="modoBloqueoEsLey" density="compact" hide-details>
               <v-radio label="Liquidación General / Efectivo (vESLEY = 0)" :value="0" />
@@ -446,14 +505,14 @@ function exportFile() {
             </v-radio-group>
           </div>
 
-          <!-- Resumen de Cargos a Bloquear -->
+          <!-- Resumen de Cargos a Procesar -->
           <div v-if="itemsABloquear.length > 0" class="text-caption text-medium-emphasis mb-1">
             Liquidaciones a procesar:
           </div>
           <v-list density="compact" class="border rounded pa-0 overflow-y-auto" style="max-height: 180px;">
             <v-list-item
               v-for="item in itemsABloquear"
-              :key="item.LIQUIDACIONID"
+              :key="item.Orden ?? item.ORDEN ?? item.LIQUIDACIONID"
               density="compact"
               class="border-b"
             >
@@ -461,10 +520,10 @@ function exportFile() {
                 <v-icon icon="mdi-account" size="small" class="me-2 text-medium-emphasis" />
               </template>
               <v-list-item-title class="text-caption font-weight-bold">
-                Orden #{{ item.ORDEN }} — {{ item.APELLIDO }} {{ item.NOMBRE }}
+                Orden #{{ item.Orden ?? item.ORDEN }} — {{ item.Apellido ?? item.APELLIDO }} {{ item.Nombre ?? item.NOMBRE }}
               </v-list-item-title>
               <v-list-item-subtitle class="text-caption">
-                DNI: {{ item.DOCUMENTO }} | CBU: {{ item.CBU || 'S/D' }} | Neto: {{ financial(item.NETO) }}
+                CUIL: {{ item.CUIL || item.DOCUMENTO || 'S/D' }} | CBU: {{ item.CBU || 'S/D' }} | Neto: {{ financial(item.Neto ?? item.NETO) }}
               </v-list-item-subtitle>
             </v-list-item>
           </v-list>
@@ -482,13 +541,13 @@ function exportFile() {
             Cancelar
           </v-btn>
           <v-btn
-            color="warning"
+            :color="esDesbloqueo ? 'success' : 'warning'"
             variant="flat"
             :loading="isBloqueando"
-            prepend-icon="mdi-lock"
+            :prepend-icon="esDesbloqueo ? 'mdi-lock-open-variant' : 'mdi-lock'"
             @click="ejecutarBloqueoCtaBco"
           >
-            Confirmar Bloqueo
+            {{ esDesbloqueo ? "Confirmar Desbloqueo" : "Confirmar Bloqueo" }}
           </v-btn>
         </v-card-actions>
       </v-card>

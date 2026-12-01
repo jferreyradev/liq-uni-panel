@@ -419,25 +419,39 @@ export async function ejecutarSP(url = "", data = {}, metodo = "POST", options =
       if (payload && typeof payload === "object") {
         const rawErr =
           payload.vError ??
+          payload.VERROR ??
           payload.valorError ??
           payload.ValorError ??
           payload.VALORERROR ??
-          payload.error;
+          payload.error ??
+          payload.ERROR;
         valorError = normalizeErrorCode(rawErr);
         const rawSalida =
           payload.vSALIDA ??
           payload.vSalida ??
           payload.VSALIDA ??
           payload.salida ??
+          payload.SALIDA ??
+          payload.result ??
+          payload.RESULT ??
+          payload.vRet ??
+          payload.ret ??
+          payload.RET ??
           payload.id;
         valorSalida = rawSalida !== undefined ? rawSalida : 0;
         errorMsg =
           payload.vErrorMsg ||
+          payload.VERRORMSG ||
           payload.vErrorMsj ||
+          payload.VERRORMSJ ||
+          payload.vMensaje ||
+          payload.VMENSAJE ||
           payload.errorMsg ||
           payload.ErrorMsg ||
           payload.mensaje ||
+          payload.MENSAJE ||
           payload.message ||
+          payload.MESSAGE ||
           (typeof payload.error === "string" && payload.error.trim() !== "0" && payload.error.toLowerCase() !== "ok" ? payload.error : "") ||
           "";
         if (typeof errorMsg === "string") {
