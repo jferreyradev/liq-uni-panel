@@ -25,11 +25,11 @@ const allModules = [
   { title: 'Boletas de Sueldo', route: '/boletas', icon: 'mdi-file-document-outline' },
   { title: 'Agentes y Legajos', route: '/agentes', icon: 'mdi-account-group' },
   { title: 'Cargos y conceptos a liq.', route: '/conceptos', icon: 'mdi-format-list-checks', isNew: true },
-  { title: 'Novedades y Hojas', route: '/hojas', icon: 'mdi-notebook-edit-outline' },
+  { title: 'Novedades y Hojas', route: '/hojas', icon: 'mdi-notebook-edit-outline', isNew: true },
   { title: 'Operaciones', route: '/operaciones', icon: 'mdi-cogs', isNew: true },
   { title: 'Acreditaciones', route: '/acredit', icon: 'mdi-bank-transfer' },
   { title: 'Previsional', route: '/prevision', icon: 'mdi-shield-check' },
-  { title: 'Obra Social IPSST', route: '/ipsst', icon: 'mdi-hospital-box', isNew: true },
+  { title: 'Gestión de IPSST', route: '/ipsst', icon: 'mdi-hospital-box' },
   { title: 'Reportes y Planillas', route: '/repo', icon: 'mdi-chart-box-outline' },
   { title: 'Validaciones y Control', route: '/validaciones', icon: 'mdi-shield-search', isNew: true }
 ]
@@ -113,7 +113,7 @@ const navItems = computed(() => {
       desc.toLowerCase().includes('ipst')
     ) {
       path = '/ipsst'
-      desc = 'Obra Social IPSST'
+      desc = 'Gestión de IPSST'
     }
 
     if (!path) continue
@@ -147,10 +147,10 @@ const navItems = computed(() => {
     list.push({ IDMENU: 9, DESCRIPCION: 'Cargos y conceptos a liq.', PATH: '/conceptos' })
   }
 
-  if (!seenPaths.has('/ipsst') && !seenTitles.has('obra social ipsst')) {
+  if (!seenPaths.has('/ipsst') && !seenTitles.has('gestión de ipsst')) {
     seenPaths.add('/ipsst')
-    seenTitles.add('obra social ipsst')
-    list.push({ IDMENU: 10, DESCRIPCION: 'Obra Social IPSST', PATH: '/ipsst' })
+    seenTitles.add('gestión de ipsst')
+    list.push({ IDMENU: 10, DESCRIPCION: 'Gestión de IPSST', PATH: '/ipsst' })
   }
 
   return list
@@ -495,7 +495,7 @@ function handleLogout(expired = false) {
             :active="$route.path === item.PATH"
             @click="router.push(item.PATH)"
           >
-            <template v-if="item.PATH === '/operaciones' || item.PATH === '/conceptos' || item.PATH === '/conceptos-cargo' || item.PATH === '/ipsst'" #append>
+            <template v-if="item.PATH === '/operaciones' || item.PATH === '/conceptos' || item.PATH === '/conceptos-cargo' || item.PATH === '/hojas'" #append>
               <v-chip size="x-small" color="primary" variant="flat" class="font-weight-bold">
                 NUEVO
               </v-chip>
@@ -514,7 +514,7 @@ function handleLogout(expired = false) {
           <v-list-item prepend-icon="mdi-cogs" title="Operaciones" @click="router.push('/operaciones')" />
           <v-list-item prepend-icon="mdi-bank-transfer" title="Acreditaciones" @click="router.push('/acredit')" />
           <v-list-item prepend-icon="mdi-shield-check" title="Previsional" @click="router.push('/prevision')" />
-          <v-list-item prepend-icon="mdi-hospital-box" title="Obra Social IPSST" @click="router.push('/ipsst')" />
+          <v-list-item prepend-icon="mdi-hospital-box" title="Gestión de IPSST" @click="router.push('/ipsst')" />
           <v-list-item prepend-icon="mdi-chart-box-outline" title="Reportes" @click="router.push('/repo')" />
         </template>
 

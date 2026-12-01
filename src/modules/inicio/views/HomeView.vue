@@ -44,10 +44,11 @@ const modules = [
   },
   {
     title: 'Novedades y Hojas',
-    description: 'Carga de novedades mensuales, altas y haberes',
+    description: 'Hojas de novedades mensuales, altas, haberes y carga masiva de archivos (TMP_CADENA)',
     icon: 'mdi-notebook-edit-outline',
     color: 'deep-orange',
-    route: '/hojas'
+    route: '/hojas',
+    isNew: true
   },
   {
     title: 'Operaciones',
@@ -72,12 +73,11 @@ const modules = [
     route: '/prevision'
   },
   {
-    title: 'Obra Social IPSST',
-    description: 'Carga de archivo de novedades a TMP_CADENA, retenciones y exportación para IPSST',
+    title: 'Gestión de IPSST',
+    description: 'Planilla de retenciones y archivos de exportación para IPSST',
     icon: 'mdi-hospital-box',
     color: 'teal-darken-2',
-    route: '/ipsst',
-    isNew: true
+    route: '/ipsst'
   },
   {
     title: 'Reportes y Planillas',

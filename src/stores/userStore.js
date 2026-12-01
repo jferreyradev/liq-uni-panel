@@ -608,7 +608,7 @@ export const useUserStore = defineStore('userStore', {
           data.push({
             IDROL: this.user?.ROL || 6,
             IDMENU: 10,
-            DESCRIPCION: 'Obra Social IPSST',
+            DESCRIPCION: 'Gestión de IPSST',
             PATH: '/ipsst'
           })
         }

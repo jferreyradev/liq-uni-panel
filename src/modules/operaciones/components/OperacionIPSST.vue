@@ -123,7 +123,7 @@ async function ejecutarIPSST() {
             prepend-icon="mdi-arrow-right"
             @click="router.push('/ipsst')"
           >
-            Ir a Obra Social IPSST
+            Ir a Gestión de IPSST
           </v-btn>
           <v-btn
             v-else-if="alertTipo === 'warning'"

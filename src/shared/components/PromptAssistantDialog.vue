@@ -44,7 +44,7 @@ const moduloDetectado = computed(() => {
   if (p.includes('/concepto')) return 'Cargos y Conceptos de Liquidación'
   if (p.includes('/boleta')) return 'Boletas de Sueldo y Recibos'
   if (p.includes('/acredit')) return 'Acreditaciones Bancarias'
-  if (p.includes('/ipsst')) return 'Obra Social IPSST'
+  if (p.includes('/ipsst')) return 'Gestión de IPSST'
   if (p.includes('/previs')) return 'Previsional'
   if (p.includes('/repo')) return 'Reportes y Planillas'
   if (p.includes('/usuario')) return 'Gestión de Usuarios'

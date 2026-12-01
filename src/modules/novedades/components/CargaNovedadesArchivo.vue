@@ -66,7 +66,7 @@ async function ejecutarCarga() {
     const file = Array.isArray(archivo.value) ? archivo.value[0] : archivo.value
     const baseUrl = apiBase.value.replace(/\/+$/, '')
     const colName = columnaDestino.value.trim().toUpperCase() || 'CADENA'
-    
+
     // Obtener cabeceras de autenticación activas en liq-panel
     const headersFn = buildApiHeaders || getBoletasHeaders || (() => ({}))
     const authHeaders = headersFn()
@@ -140,8 +140,12 @@ function reset() {
   <v-card class="elevation-1 border rounded-lg">
     <v-card-title class="d-flex align-center py-3 px-4 bg-primary text-white">
       <v-icon icon="mdi-file-upload-outline" class="me-2"></v-icon>
-      <span class="text-h6 font-weight-bold">Carga de Archivo de Novedades (Texto Plano / Cadena)</span>
+      <span class="text-h6 font-weight-bold">Carga de Novedades</span>
     </v-card-title>
+
+    <v-card-subtitle class="pt-3 px-4 text-medium-emphasis">
+      Importación masiva de archivos de texto plano / ancho fijo (ej. IPSST, descuentos externos) hacia la tabla temporal en Oracle.
+    </v-card-subtitle>
 
     <v-card-text class="pt-4">
       <!-- Selector de Archivo -->
@@ -149,7 +153,7 @@ function reset() {
         <v-col cols="12" md="8">
           <v-file-input
             v-model="archivo"
-            label="Selecciona o arrastra el archivo de texto (.11, .txt, .dat, etc.)"
+            label="Selecciona o arrastra el archivo de novedades (.11, .txt, .dat, etc.)"
             prepend-icon="mdi-text-box-outline"
             variant="outlined"
             density="comfortable"
@@ -216,7 +220,7 @@ function reset() {
         <div class="text-caption text-medium-emphasis mb-2">
           Muestra de las primeras 10 cadenas encontradas:
         </div>
-        
+
         <v-data-table
           :headers="headersPreview"
           :items="previewItems"
