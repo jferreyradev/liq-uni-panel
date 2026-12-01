@@ -101,13 +101,14 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     });
   });
 
-  it("renderiza el título destacado y la barra de búsqueda de cargo", async () => {
+  it("renderiza el título destacado y la barra de búsqueda de cargo sin opción de desbloqueo", async () => {
     const wrapper = mount(BloqueoLiquidaciones);
     await flushPromises();
 
-    expect(wrapper.text()).toContain("Bloqueo y Desbloqueo de Liquidaciones para Acreditación Bancaria");
+    expect(wrapper.text()).toContain("Bloqueo de Liquidaciones para Acreditación Bancaria");
     expect(wrapper.text()).toContain("sp/fn_bloquearCtaBco");
-    expect(wrapper.text()).toContain("sp/fn_desbloquearCtaBco");
+    expect(wrapper.text()).not.toContain("sp/fn_desbloquearCtaBco");
+    expect(wrapper.text()).not.toContain("Desbloquear");
     expect(wrapper.text()).toContain("Buscar cargo");
     expect(wrapper.text()).toContain("Bloquear como:");
   });
@@ -143,7 +144,7 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     const wrapper = mount(BloqueoLiquidaciones);
     await flushPromises();
 
-    wrapper.vm.abrirConfirmacionIndividual(mockItems[0], "bloquear");
+    wrapper.vm.abrirConfirmacionIndividual(mockItems[0]);
     expect(wrapper.vm.mostrarDialogoBloqueo).toBe(true);
     expect(wrapper.vm.itemsABloquear).toHaveLength(1);
 
@@ -166,37 +167,6 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     expect(wrapper.vm.alertTipo).toBe("success");
   });
 
-  it("permite desbloquear una liquidación individual vía sp/fn_desbloquearCtaBco", async () => {
-    mockEjecutarSP.mockResolvedValueOnce({
-      operacionOk: true,
-      valorError: 0,
-      errorMsg: "Cuenta desbloqueada correctamente",
-      out: { vError: 0, vErrorMsg: "Cuenta desbloqueada correctamente" },
-    });
-
-    const wrapper = mount(BloqueoLiquidaciones);
-    await flushPromises();
-
-    wrapper.vm.abrirConfirmacionIndividual(mockItems[0], "desbloquear");
-    expect(wrapper.vm.esDesbloqueo).toBe(true);
-    expect(wrapper.vm.spActual).toBe("sp/fn_desbloquearCtaBco");
-
-    await wrapper.vm.ejecutarBloqueoCtaBco();
-    await flushPromises();
-
-    expect(mockEjecutarSP).toHaveBeenCalledWith(
-      "sp/fn_desbloquearCtaBco",
-      expect.objectContaining({
-        vIDREP: 400,
-        vORDEN: 914,
-        vESLEY: 0,
-      })
-    );
-    expect(wrapper.vm.mostrarAlert).toBe(true);
-    expect(wrapper.vm.alertTipo).toBe("success");
-    expect(wrapper.vm.alertMensaje).toContain("Cuenta desbloqueada correctamente");
-  });
-
   it("reporta error de negocio cuando los valores de salida indican vError distinto de 0", async () => {
     mockEjecutarSP.mockResolvedValueOnce({
       operacionOk: true,
@@ -208,7 +178,7 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     const wrapper = mount(BloqueoLiquidaciones);
     await flushPromises();
 
-    wrapper.vm.abrirConfirmacionIndividual(mockItems[0], "bloquear");
+    wrapper.vm.abrirConfirmacionIndividual(mockItems[0]);
     await wrapper.vm.ejecutarBloqueoCtaBco();
     await flushPromises();
 
@@ -223,7 +193,7 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     await flushPromises();
 
     wrapper.vm.seleccionados = [...mockItems];
-    wrapper.vm.abrirConfirmacionMultiple("bloquear");
+    wrapper.vm.abrirConfirmacionMultiple();
 
     expect(wrapper.vm.mostrarDialogoBloqueo).toBe(true);
     expect(wrapper.vm.itemsABloquear).toHaveLength(2);
@@ -255,7 +225,7 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     const wrapper = mount(BloqueoLiquidaciones);
     await flushPromises();
 
-    wrapper.vm.abrirConfirmacionIndividual(mockItems[0], "bloquear");
+    wrapper.vm.abrirConfirmacionIndividual(mockItems[0]);
     wrapper.vm.modoBloqueoEsLey = 2; // Ambos
 
     await wrapper.vm.ejecutarBloqueoCtaBco();

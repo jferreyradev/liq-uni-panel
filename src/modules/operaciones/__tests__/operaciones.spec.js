@@ -377,7 +377,7 @@ describe("Módulo de Operaciones", () => {
       });
       await flushPromises();
 
-      expect(wrapper.text()).toContain("Bloqueo y Desbloqueo de Liquidaciones para Acreditación Bancaria");
+      expect(wrapper.text()).toContain("Bloqueo de Liquidaciones para Acreditación Bancaria");
 
       const store = useFilterStore();
       expect(store.month).toBe("04");

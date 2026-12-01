@@ -170,6 +170,31 @@ describe("ResumenAcredDetalle - Bloqueo de Cuenta Banco", () => {
     expect(wrapper.vm.alertTipo).toBe("success");
   });
 
+  it("al desbloquear en lote solo procesa los registros bloqueados seleccionados", async () => {
+    const wrapper = mount(ResumenAcredDetalle);
+    await flushPromises();
+
+    // Seleccionar ambos (1 activo + 1 bloqueado)
+    wrapper.vm.seleccionados = [...mockItems];
+    expect(wrapper.vm.seleccionadosBloqueados).toHaveLength(1);
+
+    wrapper.vm.abrirConfirmacionMultiple("desbloquear");
+    expect(wrapper.vm.esDesbloqueo).toBe(true);
+    expect(wrapper.vm.itemsABloquear).toHaveLength(1);
+    expect(wrapper.vm.itemsABloquear[0].ORDEN).toBe(14);
+
+    await wrapper.vm.ejecutarBloqueoCtaBco();
+    await flushPromises();
+
+    expect(mockEjecutarSP).toHaveBeenCalledTimes(1);
+    expect(mockEjecutarSP).toHaveBeenCalledWith(
+      "sp/fn_desbloquearCtaBco",
+      expect.objectContaining({
+        vORDEN: 14,
+      })
+    );
+  });
+
   it("permite seleccionar múltiples liquidaciones y bloquearlas para Ley (vESLEY: 1)", async () => {
     const wrapper = mount(ResumenAcredDetalle);
     await flushPromises();

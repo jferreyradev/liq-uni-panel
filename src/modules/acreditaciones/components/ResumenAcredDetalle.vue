@@ -72,7 +72,7 @@ const getPeriodo = (per) => {
 };
 
 const headers = [
-  { title: "Acciones", key: "acciones", sortable: false, align: "center", width: "90px" },
+  { title: "Acciones", key: "acciones", sortable: false, align: "center", width: "130px" },
   { title: "Bloqueo", key: "Bloq", value: (item) => item.Bloq ?? item.BLOQ ?? item.BLOQUEADO, align: "center", width: "115px", sortable: true },
   { title: "Orden", key: "Orden", value: (item) => item.Orden ?? item.ORDEN, align: "end", sortable: true },
   { title: "CUIL", key: "CUIL", value: (item) => item.CUIL ?? item.cuil, align: "start", sortable: true },
@@ -107,6 +107,10 @@ const totalBloqueados = computed(() => {
   return data.value.filter((x) => Number(x.Bloq ?? x.BLOQ ?? x.BLOQUEADO) === 1).length;
 });
 
+const seleccionadosBloqueados = computed(() =>
+  seleccionados.value.filter((x) => Number(x.Bloq ?? x.BLOQ ?? x.BLOQUEADO) === 1)
+);
+
 function abrirConfirmacionIndividual(item, accion = null) {
   const estaBloqueado = Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1;
   accionActual.value = accion || (estaBloqueado ? "desbloquear" : "bloquear");
@@ -116,9 +120,11 @@ function abrirConfirmacionIndividual(item, accion = null) {
 }
 
 function abrirConfirmacionMultiple(accion = "bloquear") {
-  if (seleccionados.value.length === 0) return;
-  accionActual.value = accion === "desbloquear" ? "desbloquear" : "bloquear";
-  itemsABloquear.value = [...seleccionados.value];
+  const esDesbloq = accion === "desbloquear";
+  const objetivo = esDesbloq ? seleccionadosBloqueados.value : seleccionados.value;
+  if (objetivo.length === 0) return;
+  accionActual.value = esDesbloq ? "desbloquear" : "bloquear";
+  itemsABloquear.value = [...objetivo];
   modoBloqueoEsLey.value = store.ley ? 1 : 0;
   mostrarDialogoBloqueo.value = true;
 }
@@ -350,11 +356,11 @@ function exportFile() {
                   variant="tonal"
                   size="small"
                   prepend-icon="mdi-lock-open-variant-outline"
-                  :disabled="seleccionados.length === 0 || isBloqueando"
+                  :disabled="seleccionadosBloqueados.length === 0 || isBloqueando"
                   :loading="isBloqueando && esDesbloqueo"
                   @click="abrirConfirmacionMultiple('desbloquear')"
                 >
-                  Desbloquear ({{ seleccionados.length }})
+                  Desbloquear ({{ seleccionadosBloqueados.length }})
                 </v-btn>
               </v-col>
             </v-row>
@@ -377,34 +383,30 @@ function exportFile() {
         >
           <!-- Slot Acciones -->
           <template #[`item.acciones`]="{ item }">
-            <v-tooltip
-              :text="
-                Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1
-                  ? 'Desbloquear cuenta bancaria de esta liquidación'
-                  : 'Bloquear cuenta bancaria de esta liquidación'
-              "
-              location="top"
+            <v-btn
+              v-if="Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1"
+              size="x-small"
+              color="success"
+              variant="tonal"
+              prepend-icon="mdi-lock-open-variant"
+              class="font-weight-bold text-none"
+              :loading="bloqueandoId === (item.Orden ?? item.ORDEN ?? item.LIQUIDACIONID)"
+              @click.stop="abrirConfirmacionIndividual(item, 'desbloquear')"
             >
-              <template #activator="{ props: tooltipProps }">
-                <v-btn
-                  v-bind="tooltipProps"
-                  :icon="
-                    Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1
-                      ? 'mdi-lock-open-variant'
-                      : 'mdi-lock'
-                  "
-                  size="x-small"
-                  :color="
-                    Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1
-                      ? 'success'
-                      : 'warning'
-                  "
-                  variant="text"
-                  :loading="bloqueandoId === (item.Orden ?? item.ORDEN ?? item.LIQUIDACIONID)"
-                  @click.stop="abrirConfirmacionIndividual(item)"
-                />
-              </template>
-            </v-tooltip>
+              Desbloquear
+            </v-btn>
+            <v-btn
+              v-else
+              size="x-small"
+              color="warning"
+              variant="tonal"
+              prepend-icon="mdi-lock"
+              class="font-weight-bold text-none"
+              :loading="bloqueandoId === (item.Orden ?? item.ORDEN ?? item.LIQUIDACIONID)"
+              @click.stop="abrirConfirmacionIndividual(item, 'bloquear')"
+            >
+              Bloquear
+            </v-btn>
           </template>
 
           <!-- Slot Bloqueo -->
