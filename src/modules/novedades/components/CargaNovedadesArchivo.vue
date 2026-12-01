@@ -1,15 +1,19 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useEndPoints } from '@/composables/useEndPoints'
+import { useFilterStore } from '@/stores/filterStore'
 import { validarArchivoCadena } from '../utils/validarArchivoCadena'
 
-// Composables de liq-panel para resolver la URL activa y cabeceras
+// Composables y store de liq-panel
 const { apiBase, getBoletasHeaders, buildApiHeaders } = useEndPoints()
+const filterStore = useFilterStore()
 
 // Estados reactivos
 const archivo = ref(null)
 const lineas = ref([])
 const validacion = ref(null)
+const formatoArchivo = ref('auto') // 'auto' | 'delimitado' | 'ancho_fijo'
+const modoInsercion = ref('structured') // 'structured' (descompuesto) | 'raw' (cadena cruda)
 const vistaPreviaModo = ref('parseada') // 'parseada' | 'cruda'
 const isLeyendo = ref(false)
 const isSubiendo = ref(false)
@@ -19,24 +23,46 @@ const mensajeError = ref(null)
 // Opciones de base de datos
 const truncateBefore = ref(true) // Recomendado true para tablas TMP
 const isAtomic = ref(true)
-const tablaDestino = ref('TMP_CADENA')
+const tablaDestino = ref('TMP_IPSST_CARGA')
 const columnaDestino = ref('CADENA')
+const periodoCarga = ref(filterStore.periodoDMY || '')
 
-// Cabeceras tabla parseada (estructura SQL TMP_CADENA)
+// Si cambia el modo de inserción, ajustar tabla destino sugerida automáticamente
+watch(modoInsercion, (nuevoModo) => {
+  if (nuevoModo === 'structured' && tablaDestino.value.trim().toUpperCase() === 'TMP_CADENA') {
+    tablaDestino.value = 'TMP_IPSST_CARGA'
+  } else if (nuevoModo === 'raw' && tablaDestino.value.trim().toUpperCase() === 'TMP_IPSST_CARGA') {
+    tablaDestino.value = 'TMP_CADENA'
+  }
+})
+
+// Re-validar al cambiar el selector de formato
+watch(formatoArchivo, (fmt) => {
+  if (lineas.value.length > 0) {
+    validacion.value = validarArchivoCadena(lineas.value, fmt)
+  }
+})
+
+const formatoOptions = [
+  { title: 'Automático (detectar ; o ancho fijo)', value: 'auto' },
+  { title: 'Delimitado por ";" (10 campos)', value: 'delimitado' },
+  { title: 'Ancho fijo IPSST (81 caracteres)', value: 'ancho_fijo' }
+]
+
+// Cabeceras tabla descompuesta (columnas que se insertarán en TMP_IPSST_CARGA)
 const headersParseados = [
-  { title: '# Fila', key: 'linea', width: '70px', align: 'center' },
-  { title: 'ID', key: 'id', align: 'end' },
+  { title: 'ID', key: 'id', width: '70px', align: 'end' },
   { title: 'CELA', key: 'cela', align: 'center' },
   { title: 'CUIL', key: 'cuil', align: 'center' },
-  { title: 'Apellido', key: 'apellido', align: 'start' },
-  { title: 'Nombre', key: 'nombre', align: 'start' },
-  { title: 'Cod', key: 'cod', align: 'center' },
-  { title: 'Subcod', key: 'subcod', align: 'center' },
-  { title: 'Vto', key: 'vto', align: 'center' },
-  { title: 'Per', key: 'per', align: 'center' },
-  { title: 'Imp', key: 'imp', align: 'end' },
-  { title: 'Cuota', key: 'cuota', align: 'center' },
-  { title: 'Estado', key: 'estado', align: 'center' }
+  { title: 'APELLIDO', key: 'apellido', align: 'start' },
+  { title: 'NOMBRE', key: 'nombre', align: 'start' },
+  { title: 'COD', key: 'cod', align: 'center' },
+  { title: 'SUBCOD', key: 'subcod', align: 'center' },
+  { title: 'VTO', key: 'vto', align: 'center' },
+  { title: 'PER', key: 'per', align: 'center' },
+  { title: 'IMPORTE', key: 'imp', align: 'end' },
+  { title: 'CODIGO_EXTRA', key: 'codigo_extra', align: 'center' },
+  { title: 'ESTADO', key: 'estado', align: 'center' }
 ]
 
 // Cabeceras tabla cruda
@@ -54,7 +80,14 @@ const headersErrores = [
 
 const archivoValido = computed(() => Boolean(validacion.value?.esValido))
 
-// Muestra de los primeros 15 registros válidos parseados
+const formatoDetectadoLabel = computed(() => {
+  if (!validacion.value) return ''
+  return validacion.value.formatoDetectado === 'ancho_fijo'
+    ? 'Ancho fijo IPSST (81 chars)'
+    : 'Delimitado por ";"'
+})
+
+// Muestra de los primeros 15 registros válidos descompuestos
 const previewParseados = computed(() => {
   return (validacion.value?.registrosValidos || []).slice(0, 15)
 })
@@ -85,7 +118,7 @@ function formatImporte(val) {
   })
 }
 
-// 1. Al seleccionar el archivo: leer texto y validar estructura fila por fila
+// 1. Al seleccionar el archivo: leer texto y validar/descomponer fila por fila
 async function onFileSelected(files) {
   const file = Array.isArray(files) ? files[0] : files
   lineas.value = []
@@ -94,6 +127,10 @@ async function onFileSelected(files) {
   mensajeError.value = null
 
   if (!file) return
+
+  if (!periodoCarga.value && filterStore.periodoDMY) {
+    periodoCarga.value = filterStore.periodoDMY
+  }
 
   isLeyendo.value = true
   try {
@@ -106,7 +143,7 @@ async function onFileSelected(files) {
       return
     }
 
-    validacion.value = validarArchivoCadena(parsedLines)
+    validacion.value = validarArchivoCadena(parsedLines, formatoArchivo.value)
   } catch (err) {
     mensajeError.value = `Error al leer el archivo: ${err.message}`
   } finally {
@@ -114,7 +151,7 @@ async function onFileSelected(files) {
   }
 }
 
-// 2. Ejecutar la carga en la tabla Oracle (solo si el archivo pasó la validación)
+// 2. Ejecutar la carga en Oracle (inserta filas descompuestas o cadena cruda)
 async function ejecutarCarga() {
   if (!archivo.value || lineas.value.length === 0 || !archivoValido.value) return
 
@@ -124,33 +161,62 @@ async function ejecutarCarga() {
 
   try {
     const baseUrl = apiBase.value.replace(/\/+$/, '')
-    const tableName = tablaDestino.value.trim().toUpperCase() || 'TMP_CADENA'
-    const columnName = columnaDestino.value.trim().toUpperCase() || 'CADENA'
+    const tableName =
+      tablaDestino.value.trim().toUpperCase() ||
+      (modoInsercion.value === 'structured' ? 'TMP_IPSST_CARGA' : 'TMP_CADENA')
 
-    // Obtener cabeceras de autenticación activas en liq-panel (X-API-Key / Bearer JWT)
     const headersFn = buildApiHeaders || getBoletasHeaders || (() => ({}))
     const authHeaders = headersFn()
 
-    // Enviar directamente en una sola petición segura a /api/import/cadena
+    let payload
+    if (modoInsercion.value === 'structured') {
+      const perStr = (periodoCarga.value || filterStore.periodoDMY || '').trim()
+      const rows = (validacion.value?.registrosValidos || []).map((r) => ({
+        ID: r.id,
+        CELA: r.cela,
+        CUIL: r.cuil,
+        APELLIDO: r.apellido,
+        NOMBRE: r.nombre,
+        COD: r.cod,
+        SUBCOD: r.subcod,
+        VTO: r.vto,
+        PER: r.per,
+        IMPORTE: r.importe,
+        CODIGO_EXTRA: r.codigo_extra,
+        ESTADO: r.estado,
+        ...(perStr ? { PERIODO: perStr } : {})
+      }))
+
+      payload = {
+        rows,
+        tableName,
+        truncate: truncateBefore.value,
+        atomic: isAtomic.value
+      }
+    } else {
+      const columnName = columnaDestino.value.trim().toUpperCase() || 'CADENA'
+      payload = {
+        lines: lineas.value,
+        tableName,
+        columnName,
+        truncate: truncateBefore.value,
+        atomic: isAtomic.value
+      }
+    }
+
     const resImport = await fetch(`${baseUrl}/api/import/cadena`, {
       method: 'POST',
       headers: {
         ...authHeaders,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        lines: lineas.value,
-        tableName,
-        columnName,
-        truncate: truncateBefore.value,
-        atomic: isAtomic.value
-      })
+      body: JSON.stringify(payload)
     })
 
     if (!resImport.ok) {
       if (resImport.status === 404) {
         throw new Error(
-          `El servidor API (${baseUrl}) aún no tiene habilitado /api/import/cadena. Actualizá y reiniciá node-apiliq en ese servidor.`
+          `El servidor API (${baseUrl}) aún no tiene habilitado /api/import/cadena (o la tabla "${tableName}" no existe). Actualizá y reiniciá node-apiliq en ese servidor.`
         )
       }
       const errJson = await resImport.json().catch(() => ({}))
@@ -159,8 +225,12 @@ async function ejecutarCarga() {
 
     const dataExecute = await resImport.json()
     const cantInsertada = dataExecute.rowsInserted || dataExecute.totalRows || lineas.value.length
+    const colsInfo =
+      dataExecute.mappedColumns && Object.keys(dataExecute.mappedColumns).length > 0
+        ? ` (${Object.values(dataExecute.mappedColumns).join(', ')})`
+        : ''
 
-    mensajeExito.value = `¡Carga exitosa! Se insertaron ${cantInsertada} registros validados en la tabla ${tableName}.`
+    mensajeExito.value = `¡Carga exitosa! Se insertaron ${cantInsertada} registros en ${tableName}${colsInfo}.`
   } catch (err) {
     mensajeError.value = `Error en la carga: ${err.message}`
   } finally {
@@ -186,17 +256,17 @@ function reset() {
     </v-card-title>
 
     <v-card-subtitle class="pt-3 px-4 text-medium-emphasis">
-      Validación automática e importación de archivos delimitados por punto y coma (<code>;</code>) con 10 campos:
-      <code>id;cela;cuil;apellido nombre;cod;subcod;vto;per;imp;cuota</code>.
+      Valida y descompone cada línea en columnas (<code>ID, CELA, CUIL, APELLIDO, NOMBRE, COD, SUBCOD, VTO, PER, IMPORTE, CODIGO_EXTRA, ESTADO, PERIODO</code>)
+      para insertar directamente en Oracle. Soporta formato delimitado por <code>;</code> y ancho fijo IPSST (81 caracteres).
     </v-card-subtitle>
 
     <v-card-text class="pt-4">
-      <!-- Selector de Archivo -->
+      <!-- Selector de Archivo y Formato -->
       <v-row align="center">
         <v-col cols="12" md="7">
           <v-file-input
             v-model="archivo"
-            label="Selecciona o arrastra el archivo de novedades (.txt, .csv, .11, .dat, etc.)"
+            label="Selecciona o arrastra el archivo de novedades (.11, .txt, .csv, .dat, etc.)"
             prepend-icon="mdi-text-box-outline"
             variant="outlined"
             density="comfortable"
@@ -208,35 +278,49 @@ function reset() {
           ></v-file-input>
         </v-col>
 
-        <v-col cols="12" md="5" class="d-flex flex-wrap align-center ga-2 pb-5">
-          <v-chip
-            v-if="validacion"
-            :color="archivoValido ? 'success' : 'error'"
-            variant="flat"
-            size="default"
-            class="font-weight-bold"
-          >
-            <v-icon :icon="archivoValido ? 'mdi-check-decagram' : 'mdi-alert-circle'" start></v-icon>
-            {{ archivoValido ? 'Archivo válido' : 'Archivo inválido' }}
-          </v-chip>
-
-          <v-chip v-if="validacion" color="primary" variant="tonal" size="small">
-            Total: {{ validacion.totalLineas }}
-          </v-chip>
-
-          <v-chip v-if="validacion && validacion.validasCount > 0" color="success" variant="tonal" size="small">
-            Válidas: {{ validacion.validasCount }}
-          </v-chip>
-
-          <v-chip v-if="validacion && validacion.invalidasCount > 0" color="error" variant="tonal" size="small">
-            Con errores: {{ validacion.invalidasCount }}
-          </v-chip>
-
-          <v-chip v-if="validacion && archivoValido" color="teal" variant="tonal" size="small">
-            Total Imp: $ {{ formatImporte(validacion.totalImporte) }}
-          </v-chip>
+        <v-col cols="12" md="5">
+          <v-select
+            v-model="formatoArchivo"
+            :items="formatoOptions"
+            label="Formato del archivo"
+            variant="outlined"
+            density="comfortable"
+          ></v-select>
         </v-col>
       </v-row>
+
+      <!-- Chips de Resumen de Validación -->
+      <div v-if="validacion" class="d-flex flex-wrap align-center ga-2 mb-4">
+        <v-chip
+          :color="archivoValido ? 'success' : 'error'"
+          variant="flat"
+          size="default"
+          class="font-weight-bold"
+        >
+          <v-icon :icon="archivoValido ? 'mdi-check-decagram' : 'mdi-alert-circle'" start></v-icon>
+          {{ archivoValido ? 'Archivo válido' : 'Archivo inválido' }}
+        </v-chip>
+
+        <v-chip color="info" variant="tonal" size="small">
+          Formato: {{ formatoDetectadoLabel }}
+        </v-chip>
+
+        <v-chip color="primary" variant="tonal" size="small">
+          Total: {{ validacion.totalLineas }}
+        </v-chip>
+
+        <v-chip v-if="validacion.validasCount > 0" color="success" variant="tonal" size="small">
+          Válidas: {{ validacion.validasCount }}
+        </v-chip>
+
+        <v-chip v-if="validacion.invalidasCount > 0" color="error" variant="tonal" size="small">
+          Con errores: {{ validacion.invalidasCount }}
+        </v-chip>
+
+        <v-chip v-if="archivoValido" color="teal" variant="tonal" size="small">
+          Total Importe: $ {{ formatImporte(validacion.totalImporte) }}
+        </v-chip>
+      </div>
 
       <!-- Resultado de Validación: INVÁLIDO -->
       <v-alert
@@ -252,8 +336,7 @@ function reset() {
         <div class="text-body-2">
           Se detectaron <strong>{{ validacion.invalidasCount }}</strong> de
           <strong>{{ validacion.totalLineas }}</strong> líneas con errores de estructura o tipo de dato
-          (se esperan 10 campos separados por <code>;</code>:
-          <code>id;cela;cuil;apellido nombre;cod;subcod;vto;per;imp;cuota</code>).
+          (formato analizado: <strong>{{ formatoDetectadoLabel }}</strong>).
         </div>
       </v-alert>
 
@@ -266,15 +349,15 @@ function reset() {
         class="mb-4"
       >
         <div class="font-weight-bold">
-          Validación exitosa: los {{ validacion.validasCount }} registros cumplen el formato esperado (estado = 4).
+          Validación exitosa: {{ validacion.validasCount }} registros listos para insertar descompuestos en {{ tablaDestino }}.
         </div>
         <div class="text-caption mt-1">
           Importe total calculado: <strong>$ {{ formatImporte(validacion.totalImporte) }}</strong>
-          (regla aplicada: <code>99999999999 → 1</code>, resto <code>imp / 100</code>).
+          (regla aplicada: <code>99999999999 → 1</code>, resto <code>imp / 100</code>, <code>estado = 4</code>).
         </div>
       </v-alert>
 
-      <!-- Advertencias no bloqueantes (ej: campo 4 con una sola palabra) -->
+      <!-- Advertencias no bloqueantes -->
       <v-alert
         v-if="validacion && validacion.advertenciasCount > 0"
         type="warning"
@@ -283,35 +366,65 @@ function reset() {
         class="mb-4"
       >
         <strong>{{ validacion.advertenciasCount }} advertencia(s):</strong>
-        en algunas líneas el campo 4 (apellido y nombre) contiene una sola palabra, por lo que <code>nombre</code> quedará vacío.
+        en algunas líneas el campo de apellido y nombre tiene una sola palabra, por lo que <code>NOMBRE</code> quedará vacío.
       </v-alert>
 
-      <!-- Opciones de Destino (solo si el archivo es válido) -->
-      <v-row v-if="archivoValido" class="mt-0">
+      <!-- Opciones de Destino en Oracle (solo si es válido) -->
+      <v-row v-if="archivoValido" class="mt-0" align="center">
+        <v-col cols="12" md="12" class="pb-1">
+          <v-btn-toggle
+            v-model="modoInsercion"
+            mandatory
+            density="compact"
+            color="primary"
+            variant="outlined"
+          >
+            <v-btn value="structured" size="small" prepend-icon="mdi-table-split-cell">
+              Insertar descompuesto en columnas (TMP_IPSST_CARGA)
+            </v-btn>
+            <v-btn value="raw" size="small" prepend-icon="mdi-text-short">
+              Insertar cadena cruda (TMP_CADENA)
+            </v-btn>
+          </v-btn-toggle>
+        </v-col>
+
         <v-col cols="12" sm="6" md="4">
           <v-text-field
             v-model="tablaDestino"
-            label="Tabla destino en Oracle"
+            label="Tabla destino en Oracle (TMP_*)"
             variant="outlined"
             density="compact"
             class="text-uppercase"
+            hide-details
           ></v-text-field>
         </v-col>
 
-        <v-col cols="12" sm="6" md="4">
+        <v-col v-if="modoInsercion === 'structured'" cols="12" sm="6" md="4">
+          <v-text-field
+            v-model="periodoCarga"
+            label="Período (DD/MM/YYYY, si existe col. PERIODO)"
+            placeholder="01/11/2026"
+            variant="outlined"
+            density="compact"
+            hide-details
+          ></v-text-field>
+        </v-col>
+
+        <v-col v-else cols="12" sm="6" md="4">
           <v-text-field
             v-model="columnaDestino"
-            label="Columna donde se inserta el renglón"
+            label="Columna destino para la cadena"
             variant="outlined"
             density="compact"
             class="text-uppercase"
+            hide-details
           ></v-text-field>
         </v-col>
 
-        <v-col cols="12" md="4" class="d-flex align-center gap-4">
+        <v-col cols="12" md="4" class="d-flex align-center">
           <v-checkbox
             v-model="truncateBefore"
-            label="Vaciar tabla antes de cargar (TRUNCATE)"
+            label="Vaciar tabla antes de cargar (TRUNCATE / DELETE)"
             color="primary"
             density="compact"
             hide-details
@@ -354,7 +467,7 @@ function reset() {
       <div v-if="archivoValido && lineas.length > 0" class="mt-4">
         <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-2">
           <div class="text-caption text-medium-emphasis">
-            Vista previa de los primeros {{ Math.min(15, lineas.length) }} registros:
+            Vista previa de los primeros {{ Math.min(15, lineas.length) }} registros que se insertarán:
           </div>
 
           <v-btn-toggle
@@ -365,7 +478,7 @@ function reset() {
             variant="outlined"
           >
             <v-btn value="parseada" size="x-small" prepend-icon="mdi-table-eye">
-              Columnas SQL
+              Columnas descompuestas
             </v-btn>
             <v-btn value="cruda" size="x-small" prepend-icon="mdi-code-tags">
               Cadena cruda
