@@ -5,6 +5,7 @@ import { useFilterStore } from "@/stores/filterStore";
 import { useEndPoints } from "@/composables/useEndPoints";
 import { useFetch } from "@/composables/useFetch";
 import { financial, agregaTitulosExcel } from "@/utils/reportes.js";
+import { getFechaToAPIFromMMYYYY, getFechaToAPIFromDDMMYYYY } from "@/utils/formatos";
 import { utils, writeFileXLSX } from "xlsx";
 import { generarNombreDetalleExcel } from "../services/acreditacionDescargas.js";
 import { ejecutarSP } from "@/shared/services/apiService";
@@ -129,6 +130,13 @@ function abrirConfirmacionMultiple(accion = "bloquear") {
   mostrarDialogoBloqueo.value = true;
 }
 
+function normalizarFechaApi(valor) {
+  if (!valor) return getFechaToAPIFromMMYYYY(store.periodoDMY);
+  const str = String(valor).trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(str)) return str;
+  return getFechaToAPIFromDDMMYYYY(str) || getFechaToAPIFromMMYYYY(str) || str;
+}
+
 async function ejecutarBloqueoCtaBco() {
   if (itemsABloquear.value.length === 0) return;
 
@@ -151,13 +159,13 @@ async function ejecutarBloqueoCtaBco() {
     else if (modoBloqueoEsLey.value === 1) esLeyVal = 1;
 
     const payload = {
-      vIDREP: item.REPARTICIONID || Number(store.serverIdRep) || 400,
-      vORDEN: item.Orden ?? item.ORDEN,
+      vIDREP: Number(item.REPARTICIONID || store.serverIdRep || 400),
+      vORDEN: Number(item.Orden ?? item.ORDEN),
       vTIPOLIQ: Number(store.tipoliq) || 1,
       vNROADI: item.GRUPOADICIONALID !== undefined ? Number(item.GRUPOADICIONALID) : (Number(store.nroadi) || 0),
-      vPERIODO: item.PERIODO || store.periodoDMY,
-      vVTO: item.FECHADEV || item.PERIODO || store.periodoDMY,
-      vESLEY: esLeyVal,
+      vPERIODO: normalizarFechaApi(item.PERIODO),
+      vVTO: normalizarFechaApi(item.FECHADEV || item.PERIODO),
+      vESLEY: Number(esLeyVal),
     };
 
     try {

@@ -5,6 +5,7 @@ import { useEndPoints } from "@/composables/useEndPoints";
 import { useFetch } from "@/composables/useFetch";
 import { ejecutarSP, leerDatos } from "@/shared/services/apiService";
 import { isSpOk, resolveSpErrorCode, extractSpMessage } from "@/utils/spRespuesta";
+import { getFechaToAPIFromMMYYYY, getFechaToAPIFromDDMMYYYY } from "@/utils/formatos";
 
 const SP_BLOQUEAR = "sp/fn_bloquearCtaBco";
 
@@ -191,6 +192,13 @@ function bloquearCargoDirecto() {
   abrirConfirmacionIndividual(cargoDirectoEncontrado.value);
 }
 
+function normalizarFechaApi(valor) {
+  if (!valor) return getFechaToAPIFromMMYYYY(store.periodoDMY);
+  const str = String(valor).trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(str)) return str;
+  return getFechaToAPIFromDDMMYYYY(str) || getFechaToAPIFromMMYYYY(str) || str;
+}
+
 // Ejecución del procedimiento de bloqueo en Oracle (sp/fn_bloquearCtaBco)
 async function ejecutarBloqueoCtaBco() {
   if (itemsABloquear.value.length === 0) return;
@@ -210,13 +218,13 @@ async function ejecutarBloqueoCtaBco() {
 
     for (const esLeyVal of valoresEsLey) {
       const payload = {
-        vIDREP: item.REPARTICIONID || Number(store.serverIdRep) || 400,
-        vORDEN: item.ORDEN,
-        vTIPOLIQ: item.TIPOLIQUIDACIONID || Number(store.tipoliq) || 1,
+        vIDREP: Number(item.REPARTICIONID || store.serverIdRep || 400),
+        vORDEN: Number(item.ORDEN),
+        vTIPOLIQ: Number(item.TIPOLIQUIDACIONID || store.tipoliq || 1),
         vNROADI: item.GRUPOADICIONALID !== undefined ? Number(item.GRUPOADICIONALID) : (Number(store.nroadi) || 0),
-        vPERIODO: item.PERIODO || store.periodoDMY,
-        vVTO: item.FECHADEV || item.PERIODO || store.periodoDMY,
-        vESLEY: esLeyVal,
+        vPERIODO: normalizarFechaApi(item.PERIODO),
+        vVTO: normalizarFechaApi(item.FECHADEV || item.PERIODO),
+        vESLEY: Number(esLeyVal),
       };
 
       try {

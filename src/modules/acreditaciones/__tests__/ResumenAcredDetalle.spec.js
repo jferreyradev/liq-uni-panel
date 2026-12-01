@@ -195,6 +195,43 @@ describe("ResumenAcredDetalle - Bloqueo de Cuenta Banco", () => {
     );
   });
 
+  it("envía vPERIODO y vVTO en formato ISO aunque view/detalleAcred no traiga PERIODO ni FECHADEV", async () => {
+    const wrapper = mount(ResumenAcredDetalle);
+    await flushPromises();
+
+    // Registro con el esquema reducido de la nueva consulta SQL (sin PERIODO ni FECHADEV)
+    const itemNuevaConsulta = {
+      Orden: 505,
+      CUIL: "20301234568",
+      Apellido: "GOMEZ",
+      Nombre: "CARLOS",
+      Haberes: 500000,
+      Retenciones: 50000,
+      Neto: 450000,
+      CBU: "2850600140081000535857",
+      Entidad: "BANCO MACRO",
+      UniOrg: 1,
+      Bloq: 1,
+    };
+
+    wrapper.vm.abrirConfirmacionIndividual(itemNuevaConsulta, "desbloquear");
+    await wrapper.vm.ejecutarBloqueoCtaBco();
+    await flushPromises();
+
+    expect(mockEjecutarSP).toHaveBeenCalledWith(
+      "sp/fn_desbloquearCtaBco",
+      expect.objectContaining({
+        vIDREP: 400,
+        vORDEN: 505,
+        vTIPOLIQ: 1,
+        vNROADI: 0,
+        vPERIODO: "2026-09-01T03:00:00.000Z",
+        vVTO: "2026-09-01T03:00:00.000Z",
+        vESLEY: 0,
+      })
+    );
+  });
+
   it("permite seleccionar múltiples liquidaciones y bloquearlas para Ley (vESLEY: 1)", async () => {
     const wrapper = mount(ResumenAcredDetalle);
     await flushPromises();

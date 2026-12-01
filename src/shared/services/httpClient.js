@@ -240,8 +240,16 @@ export async function request({
     if (!response.ok) {
       const serverDetail =
         datos && typeof datos === "object"
-          ? datos.error || datos.mensaje || datos.message
-          : null;
+          ? datos.error ||
+            datos.mensaje ||
+            datos.message ||
+            datos.errmsg ||
+            datos.detail ||
+            datos.vErrorMsg ||
+            datos.out?.vErrorMsg
+          : typeof rawText === "string" && rawText.trim() && !rawText.trim().startsWith("<")
+            ? rawText.trim()
+            : null;
 
       if (response.status === 401) {
         errmsg = serverDetail ? String(serverDetail) : "Acceso no autorizado (HTTP 401). Se requiere iniciar sesión o clave de acceso.";
