@@ -63,63 +63,44 @@ async function ejecutarCarga() {
   mensajeError.value = null
 
   try {
-    const file = Array.isArray(archivo.value) ? archivo.value[0] : archivo.value
     const baseUrl = apiBase.value.replace(/\/+$/, '')
-    const colName = columnaDestino.value.trim().toUpperCase() || 'CADENA'
+    const tableName = tablaDestino.value.trim().toUpperCase() || 'TMP_CADENA'
+    const columnName = columnaDestino.value.trim().toUpperCase() || 'CADENA'
 
-    // Obtener cabeceras de autenticación activas en liq-panel
+    // Obtener cabeceras de autenticación activas en liq-panel (X-API-Key / Bearer JWT)
     const headersFn = buildApiHeaders || getBoletasHeaders || (() => ({}))
     const authHeaders = headersFn()
 
-    // --- PASO A: Enviar a /api/import/preview con cabecera de columna ---
-    const csvContent = colName + '\n' + lineas.value.join('\n')
-    const blobCsv = new Blob([csvContent], { type: 'text/csv' })
-
-    const resPreview = await fetch(`${baseUrl}/api/import/preview`, {
+    // Enviar directamente en una sola petición segura a /api/import/cadena
+    const resImport = await fetch(`${baseUrl}/api/import/cadena`, {
       method: 'POST',
       headers: {
         ...authHeaders,
-        'Content-Type': 'application/octet-stream',
-        'X-File-Name': encodeURIComponent(`${file.name}.csv`)
+        'Content-Type': 'application/json'
       },
-      body: blobCsv
+      body: JSON.stringify({
+        lines: lineas.value,
+        tableName,
+        columnName,
+        truncate: truncateBefore.value,
+        atomic: isAtomic.value
+      })
     })
 
-    if (!resPreview.ok) {
-      const errJson = await resPreview.json().catch(() => ({}))
-      throw new Error(errJson.error || `Error ${resPreview.status} al preparar sesión en el servidor`)
+    if (!resImport.ok) {
+      if (resImport.status === 404) {
+        throw new Error(
+          `El servidor API (${baseUrl}) aún no tiene habilitado /api/import/cadena. Actualizá y reiniciá node-apiliq en ese servidor.`
+        )
+      }
+      const errJson = await resImport.json().catch(() => ({}))
+      throw new Error(errJson.error || `Error ${resImport.status} al importar registros en Oracle`)
     }
 
-    const dataPreview = await resPreview.json()
-    const uploadId = dataPreview.uploadId
-
-    // --- PASO B: Ejecutar inserción en Oracle (/api/import/execute) ---
-    const payloadExecute = {
-      uploadId,
-      tableName: tablaDestino.value.trim().toUpperCase(),
-      mapping: { [colName]: colName },
-      truncate: truncateBefore.value,
-      atomic: isAtomic.value
-    }
-
-    const resExecute = await fetch(`${baseUrl}/api/import/execute`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...authHeaders
-      },
-      body: JSON.stringify(payloadExecute)
-    })
-
-    if (!resExecute.ok) {
-      const errJson = await resExecute.json().catch(() => ({}))
-      throw new Error(errJson.error || `Error ${resExecute.status} en la inserción de Oracle`)
-    }
-
-    const dataExecute = await resExecute.json()
+    const dataExecute = await resImport.json()
     const cantInsertada = dataExecute.rowsInserted || dataExecute.totalRows || lineas.value.length
 
-    mensajeExito.value = `¡Carga exitosa! Se insertaron ${cantInsertada} registros en la tabla ${tablaDestino.value.toUpperCase()}.`
+    mensajeExito.value = `¡Carga exitosa! Se insertaron ${cantInsertada} registros en la tabla ${tableName}.`
   } catch (err) {
     mensajeError.value = `Error en la carga: ${err.message}`
   } finally {
