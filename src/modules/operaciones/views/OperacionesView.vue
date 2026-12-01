@@ -1,5 +1,6 @@
 <script setup>
-import { ref } from "vue";
+import { ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { useTenantStore } from "@/stores/tenantStore";
 import { RepoHeader } from "@/shared/components";
 import OperacionTransformacion from "../components/OperacionTransformacion.vue";
@@ -10,8 +11,29 @@ import OperacionIPSST from "../components/OperacionIPSST.vue";
 import MonitorProcesos from "../components/MonitorProcesos.vue";
 
 const tenantStore = useTenantStore();
+const route = useRoute();
 
-const activeTab = ref("transformacion");
+const validTabs = [
+  "transformacion",
+  "liquidacion",
+  "boletas",
+  "acreditaciones",
+  "ipsst",
+  "monitor",
+];
+
+const activeTab = ref(
+  validTabs.includes(route?.query?.tab) ? route.query.tab : "transformacion"
+);
+
+watch(
+  () => route?.query?.tab,
+  (newTab) => {
+    if (validTabs.includes(newTab)) {
+      activeTab.value = newTab;
+    }
+  }
+);
 const monitorRef = ref(null);
 const snackbar = ref({
   show: false,

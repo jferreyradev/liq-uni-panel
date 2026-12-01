@@ -365,6 +365,26 @@ describe("Módulo de Operaciones", () => {
       );
       expect(wrapper.emitted("proceso-iniciado")).toBeTruthy();
     });
+
+    it("incluye el panel de Bloqueo de Liquidaciones y sincroniza los filtros con filterStore", async () => {
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: "/acredit", component: { template: "<div>Acreditaciones</div>" } }],
+      });
+
+      const wrapper = mount(OperacionAcreditaciones, {
+        global: { plugins: [router] },
+      });
+      await flushPromises();
+
+      expect(wrapper.text()).toContain("Bloqueo de Liquidaciones para Acreditación Bancaria");
+
+      const store = useFilterStore();
+      expect(store.month).toBe("04");
+      expect(store.year).toBe(2025);
+      expect(store.tipoliq).toBe(1);
+      expect(store.nroadi).toBe(0);
+    });
   });
 
   describe("OperacionIPSST", () => {
@@ -465,6 +485,22 @@ describe("Módulo de Operaciones", () => {
       expect(wrapper.text()).toContain("4. Acreditaciones");
       expect(wrapper.text()).toContain("5. IPSST (DDJJ)");
       expect(wrapper.text()).toContain("Monitor");
+    });
+
+    it("abre directamente la pestaña de acreditaciones cuando recibe ?tab=acreditaciones", async () => {
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: "/operaciones", component: OperacionesView }],
+      });
+      await router.push("/operaciones?tab=acreditaciones");
+      await router.isReady();
+
+      const wrapper = mount(OperacionesView, {
+        global: { plugins: [router] },
+      });
+      await flushPromises();
+
+      expect(wrapper.vm.activeTab).toBe("acreditaciones");
     });
   });
 });

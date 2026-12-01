@@ -44,12 +44,6 @@ vi.mock("@/shared/components", () => ({
   },
 }));
 
-vi.mock("../components/BloqueoLiquidaciones.vue", () => ({
-  default: {
-    template: "<div data-testid='tab-bloqueo'>Bloqueo Liquidaciones</div>",
-  },
-}));
-
 vi.mock("../components/ResumenAcredDetalle.vue", () => ({
   default: {
     template: "<div data-testid='tab-detalle'>Detalle Acreditaciones</div>",
@@ -91,20 +85,20 @@ describe("AcreditacionView", () => {
     expect(wrapper.text()).toContain("Descargar Todo");
   });
 
-  it("muestra pestaña de bloqueo como primera opción y no enlaza a /agentes", () => {
+  it("no muestra pestaña de bloqueo, inicia en detalle y enlaza a operaciones/acreditaciones", () => {
     const wrapper = mount(AcreditacionView);
 
-    expect(wrapper.text()).toContain("1. Bloquear Liquidaciones");
-    expect(wrapper.text()).toContain("2. Detalle y Excel");
-    expect(wrapper.text()).toContain("3. Resumen General");
-    expect(wrapper.text()).toContain("4. Archivo Bancario TXT");
-    expect(wrapper.text()).not.toContain("Bloquear en Agentes");
-    expect(wrapper.vm.tabActiva).toBe("bloqueo");
+    expect(wrapper.text()).not.toContain("1. Bloquear Liquidaciones");
+    expect(wrapper.text()).toContain("1. Detalle y Excel");
+    expect(wrapper.text()).toContain("2. Resumen General");
+    expect(wrapper.text()).toContain("3. Archivo Bancario TXT");
+    expect(wrapper.text()).toContain("Bloqueo en Operaciones");
+    expect(wrapper.vm.tabActiva).toBe("detalle");
 
-    const botonesAgentes = wrapper
+    const botonesOperaciones = wrapper
       .findAllComponents({ name: "VBtn" })
-      .filter((btn) => btn.props("to") === "/agentes");
-    expect(botonesAgentes.length).toBe(0);
+      .filter((btn) => btn.props("to") === "/operaciones?tab=acreditaciones");
+    expect(botonesOperaciones.length).toBe(1);
   });
 
   it("dispara la descarga de Resumen al hacer clic en el botón", async () => {

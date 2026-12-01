@@ -1,14 +1,17 @@
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, onMounted, watch } from "vue";
 import { useRouter } from "vue-router";
+import { useFilterStore } from "@/stores/filterStore";
 import { tipoLiq } from "@/utils/tipos";
 import { getVto, getFechaToAPIFromMMYYYY, getVtoActual } from "@/utils/formatos";
 import { rules } from "@/utils/reglasValidacion";
 import { leerDatos, ejecutarSP_SinEspera } from "@/shared/services/apiService";
 import { ConfirmacionDialog } from "@/shared/components";
+import BloqueoLiquidaciones from "./BloqueoLiquidaciones.vue";
 
 const emit = defineEmits(["proceso-iniciado"]);
 const router = useRouter();
+const store = useFilterStore();
 
 const form = ref(null);
 const formValido = ref(false);
@@ -46,6 +49,50 @@ async function obtieneVtoActual() {
 onMounted(async () => {
   periodo.value = await obtieneVtoActual();
 });
+
+watch(periodo, (val) => {
+  const match = /^(\d{2})\/(\d{4})$/.exec(String(val || "").trim());
+  if (match) {
+    store.month = match[1];
+    store.year = Number(match[2]);
+  }
+});
+
+watch(
+  tipoLiqSelected,
+  (val) => {
+    if (val && val.value !== undefined) {
+      store.tipoliq = val.value;
+    }
+  },
+  { immediate: true }
+);
+
+watch(
+  adicional,
+  (val) => {
+    store.nroadi = Number(val) || 0;
+  },
+  { immediate: true }
+);
+
+watch(
+  esLey,
+  (val) => {
+    store.ley = Number(val) || 0;
+  },
+  { immediate: true }
+);
+
+watch(
+  () => store.ley,
+  (val) => {
+    const normalizado = Number(val) === 1 ? 1 : 0;
+    if (esLey.value !== normalizado) {
+      esLey.value = normalizado;
+    }
+  }
+);
 
 async function solicitarConfirmacion() {
   const { valid } = await form.value.validate();
@@ -86,7 +133,8 @@ async function ejecutarAcreditacion() {
 </script>
 
 <template>
-  <v-card class="elevation-1 border" rounded="lg">
+  <div>
+    <v-card class="elevation-1 border" rounded="lg">
     <v-card-title class="d-flex align-center py-3 px-4 bg-grey-lighten-4 border-b">
       <v-avatar color="primary" size="32" class="me-2 text-white">
         <v-icon icon="mdi-bank-transfer" size="small"></v-icon>
@@ -192,11 +240,11 @@ async function ejecutarAcreditacion() {
           <div class="d-flex align-center ga-2">
             <v-btn
               variant="outlined"
-              color="warning"
-              prepend-icon="mdi-shield-lock"
-              @click="router.push('/acredit?tab=bloqueo')"
+              color="primary"
+              prepend-icon="mdi-bank-transfer"
+              @click="router.push('/acredit')"
             >
-              Bloquear Liquidaciones
+              Ver Acreditaciones
             </v-btn>
 
             <v-btn
@@ -222,5 +270,9 @@ async function ejecutarAcreditacion() {
         :aceptar="ejecutarAcreditacion"
       />
     </v-dialog>
-  </v-card>
+    </v-card>
+
+    <!-- Bloqueo de Liquidaciones para Acreditación Bancaria -->
+    <BloqueoLiquidaciones class="mt-4" />
+  </div>
 </template>

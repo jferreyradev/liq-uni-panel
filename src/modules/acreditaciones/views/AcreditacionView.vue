@@ -4,7 +4,6 @@ import { useRoute } from "vue-router";
 import { LiqInputPanel } from "@/shared/components";
 import { useFilterStore } from "@/stores/filterStore";
 import { useEndPoints } from "@/composables/useEndPoints";
-import BloqueoLiquidaciones from "../components/BloqueoLiquidaciones.vue";
 import ResumenAcred from "../components/ResumenAcred.vue";
 import ResumenAcredDetalle from "../components/ResumenAcredDetalle.vue";
 import ArchAcred from "../components/ArchAcred.vue";
@@ -33,7 +32,9 @@ async function onValidarCuentas() {
   dialogoValidaciones.value = true;
 }
 
-const tabActiva = ref(route.query.tab || "bloqueo");
+const tabActiva = ref(
+  route.query.tab && route.query.tab !== "bloqueo" ? route.query.tab : "detalle"
+);
 
 // Estados de carga de descargas
 const descargandoResumen = ref(false);
@@ -133,8 +134,18 @@ async function onDescargarTodos() {
           <span class="text-h6 font-weight-bold">Acreditaciones Bancarias</span>
         </div>
 
-        <!-- Menú Desplegable con Todos los Archivos y Botón de Validación -->
+        <!-- Menú Desplegable con Todos los Archivos y Botones de Acción -->
         <div class="d-flex align-center ga-2 mt-2 mt-sm-0 flex-wrap">
+          <v-btn
+            color="white"
+            variant="outlined"
+            prepend-icon="mdi-shield-lock-outline"
+            class="font-weight-bold"
+            to="/operaciones?tab=acreditaciones"
+          >
+            Bloqueo en Operaciones
+          </v-btn>
+
           <v-btn
             color="white"
             variant="outlined"
@@ -290,43 +301,34 @@ async function onDescargarTodos() {
         grow
         slider-color="primary"
       >
-        <v-tab value="bloqueo" class="font-weight-bold text-warning-darken-3">
-          <v-icon start icon="mdi-shield-lock" color="warning" />
-          1. Bloquear Liquidaciones
-        </v-tab>
         <v-tab value="detalle" class="font-weight-medium">
           <v-icon start icon="mdi-table-large" />
-          2. Detalle y Excel
+          1. Detalle y Excel
         </v-tab>
         <v-tab value="resumen" class="font-weight-medium">
           <v-icon start icon="mdi-chart-box-outline" />
-          3. Resumen General
+          2. Resumen General
         </v-tab>
         <v-tab value="archivo" class="font-weight-medium">
           <v-icon start icon="mdi-file-download-outline" />
-          4. Archivo Bancario TXT
+          3. Archivo Bancario TXT
         </v-tab>
       </v-tabs>
     </v-card>
 
     <!-- Contenido de las Pestañas -->
     <v-window v-model="tabActiva">
-      <!-- PESTAÑA 1: BLOQUEO DE LIQUIDACIONES (SUELDO / LEY) -->
-      <v-window-item value="bloqueo">
-        <BloqueoLiquidaciones />
-      </v-window-item>
-
-      <!-- PESTAÑA 2: DETALLE Y EXCEL -->
+      <!-- PESTAÑA 1: DETALLE Y EXCEL -->
       <v-window-item value="detalle">
         <ResumenAcredDetalle />
       </v-window-item>
 
-      <!-- PESTAÑA 3: RESUMEN GENERAL -->
+      <!-- PESTAÑA 2: RESUMEN GENERAL -->
       <v-window-item value="resumen">
         <ResumenAcred />
       </v-window-item>
 
-      <!-- PESTAÑA 4: ARCHIVO BANCARIO TXT -->
+      <!-- PESTAÑA 3: ARCHIVO BANCARIO TXT -->
       <v-window-item value="archivo">
         <ArchAcred />
       </v-window-item>
