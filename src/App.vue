@@ -29,7 +29,7 @@ const allModules = [
   { title: 'Operaciones', route: '/operaciones', icon: 'mdi-cogs', isNew: true },
   { title: 'Acreditaciones', route: '/acredit', icon: 'mdi-bank-transfer' },
   { title: 'Previsional', route: '/prevision', icon: 'mdi-shield-check' },
-  { title: 'Obra Social IPSST', route: '/ipsst', icon: 'mdi-hospital-box' },
+  { title: 'Obra Social IPSST', route: '/ipsst', icon: 'mdi-hospital-box', isNew: true },
   { title: 'Reportes y Planillas', route: '/repo', icon: 'mdi-chart-box-outline' },
   { title: 'Validaciones y Control', route: '/validaciones', icon: 'mdi-shield-search', isNew: true }
 ]
@@ -106,7 +106,12 @@ const navItems = computed(() => {
     ) {
       path = '/operaciones'
       desc = 'Operaciones'
-    } else if (path === '/archivos' || path === '/ipsst' || desc.toLowerCase().includes('ipsst')) {
+    } else if (
+      path === '/archivos' ||
+      path === '/ipsst' ||
+      desc.toLowerCase().includes('ipsst') ||
+      desc.toLowerCase().includes('ipst')
+    ) {
       path = '/ipsst'
       desc = 'Obra Social IPSST'
     }
@@ -160,15 +165,18 @@ watchEffect(() => {
   document.title = shortName ? `Liq Panel — ${shortName}` : 'Liq Panel'
 })
 
-// Sincronizar items de menú si ya está logueado pero el composable no se inicializó
-if (store.auth && (!itemsMenu.value || itemsMenu.value.length === 0)) {
-  if (store.rol && store.rol.length > 0) {
+// Sincronizar items de menú al iniciar sesión o recargar la página (siempre refrescar roles desde la API)
+if (store.auth) {
+  if (store.rol && store.rol.length > 0 && (!itemsMenu.value || itemsMenu.value.length === 0)) {
     setItemsMenu(store.rol)
-  } else {
-    store.fetchRol().then(() => {
-      setItemsMenu(store.rol)
-    })
   }
+  store.fetchRol()
+    .then(() => {
+      if (store.rol && store.rol.length > 0) {
+        setItemsMenu(store.rol)
+      }
+    })
+    .catch(() => {})
 }
 
 // Si ya está autenticado, inicializar configuración y período activo del servidor
@@ -487,7 +495,7 @@ function handleLogout(expired = false) {
             :active="$route.path === item.PATH"
             @click="router.push(item.PATH)"
           >
-            <template v-if="item.PATH === '/operaciones' || item.PATH === '/conceptos' || item.PATH === '/conceptos-cargo'" #append>
+            <template v-if="item.PATH === '/operaciones' || item.PATH === '/conceptos' || item.PATH === '/conceptos-cargo' || item.PATH === '/ipsst'" #append>
               <v-chip size="x-small" color="primary" variant="flat" class="font-weight-bold">
                 NUEVO
               </v-chip>

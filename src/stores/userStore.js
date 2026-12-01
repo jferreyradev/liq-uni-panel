@@ -592,17 +592,22 @@ export const useUserStore = defineStore('userStore', {
         const data = Array.isArray(rawData) ? [...rawData] : []
 
         const hasArchivos = data.some(
-          (m) =>
-            m.PATH === '/archivos' ||
-            m.IDMENU === 7 ||
-            (m.DESCRIPCION &&
-              (m.DESCRIPCION.toLowerCase().includes('archivo') ||
-                m.DESCRIPCION.toLowerCase().includes('exportaci')))
+          (m) => {
+            const p = (m.PATH || '').toLowerCase().trim()
+            const d = (m.DESCRIPCION || '').toLowerCase().trim()
+            return (
+              p === '/archivos' ||
+              p === '/ipsst' ||
+              d.includes('ipsst') ||
+              d.includes('ipst') ||
+              d.includes('exportaci')
+            )
+          }
         )
         if (!hasArchivos) {
           data.push({
             IDROL: this.user?.ROL || 6,
-            IDMENU: 7,
+            IDMENU: 10,
             DESCRIPCION: 'Obra Social IPSST',
             PATH: '/ipsst'
           })

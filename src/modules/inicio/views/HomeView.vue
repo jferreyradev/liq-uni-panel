@@ -73,10 +73,11 @@ const modules = [
   },
   {
     title: 'Obra Social IPSST',
-    description: 'Planilla de retenciones y archivos de exportación para IPSST',
+    description: 'Carga de archivo de novedades a TMP_CADENA, retenciones y exportación para IPSST',
     icon: 'mdi-hospital-box',
     color: 'teal-darken-2',
-    route: '/ipsst'
+    route: '/ipsst',
+    isNew: true
   },
   {
     title: 'Reportes y Planillas',

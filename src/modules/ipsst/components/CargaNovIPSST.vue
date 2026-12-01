@@ -78,9 +78,9 @@ async function ejecutarCarga() {
     const resPreview = await fetch(`${baseUrl}/api/import/preview`, {
       method: 'POST',
       headers: {
+        ...authHeaders,
         'Content-Type': 'application/octet-stream',
-        'X-File-Name': encodeURIComponent(`${file.name}.csv`),
-        ...authHeaders
+        'X-File-Name': encodeURIComponent(`${file.name}.csv`)
       },
       body: blobCsv
     })
