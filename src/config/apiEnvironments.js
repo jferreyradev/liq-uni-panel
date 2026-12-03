@@ -58,10 +58,12 @@ export function parseEnvironments(raw) {
 
       let attempt = tryJsonParse(text)
 
-      // Si falla, limpiar comillas simples/dobles envolventes (común en paneles de hosting)
-      // y comas finales antes de ] o }
+      // Si falla, normalizar comillas tipográficas/curvas (“”‘’), limpiar comillas
+      // envolventes (común en paneles de hosting) y comas finales antes de ] o }
       if (!attempt.ok) {
         let cleaned = text
+          .replace(/[\u201C\u201D\u201E\u00AB\u00BB]/g, '"')
+          .replace(/[\u2018\u2019]/g, "'")
         if (
           (cleaned.startsWith("'") && cleaned.endsWith("'")) ||
           (cleaned.startsWith('"') && cleaned.endsWith('"'))

@@ -97,6 +97,18 @@ describe('apiEnvironments multi-server configuration', () => {
     })
   })
 
+  it('normaliza comillas tipográficas/curvas (“ ”) pegadas desde macOS o editores de texto', () => {
+    const withSmartQuotes =
+      '[ { "id": "prod-tv", "nombre": "Servidor TV", "url": "https://api-tv.liqsysonline.com", "apiKey": "k1" }, {\u201Cid\u201D:\u201Dprod-con\u201D, \u201Cnombre\u201D:\u201DServidor Concepción","url":"https://api-con.liqsysonline.com\u201D, \u201CapiKey\u201D:\u201Dk2\u201D}, { "id": "prod-rpi", "nombre": "Servidor DESA\u201D, "url": "https://api-rpi.liqsysonline.com", "apiKey": "k3" } ]'
+
+    const parsed = parseEnvironments(withSmartQuotes)
+    expect(parsed).toHaveLength(3)
+    expect(parsed.map((e) => e.id)).toEqual(['prod-tv', 'prod-con', 'prod-rpi'])
+    expect(parsed[1].nombre).toBe('Servidor Concepción')
+    expect(parsed[1].url).toBe('https://api-con.liqsysonline.com')
+    expect(parsed[2].nombre).toBe('Servidor DESA')
+  })
+
   it('guarda y carga ambientes desde localStorage cuando no hay variable de entorno', () => {
     const customList = [
       { id: 'custom-1', nombre: 'Custom', url: 'https://custom.com', apiKey: 'sec123' }
