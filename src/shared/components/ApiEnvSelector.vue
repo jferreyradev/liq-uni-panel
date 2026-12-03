@@ -38,8 +38,10 @@ const {
 } = useEndPoints()
 
 const currentEnvLabel = computed(() => {
-  return activeEnvironment.value?.nombre || 'Servidor API'
+  return activeEnvironment.value?.nombre || apiEnvironments.value?.[0]?.nombre || 'Servidor API'
 })
+
+const hasMultipleEnvironments = computed(() => (apiEnvironments.value?.length || 0) > 1)
 
 function handleSelectEnv(envId) {
   setApiEnvironment(envId)
@@ -62,7 +64,27 @@ function handleSelectEnv(envId) {
 
 <template>
   <div class="api-env-selector-wrapper">
-    <v-menu location="bottom end" transition="scale-transition">
+    <!-- Un solo servidor configurado: etiqueta informativa fija sin desplegable -->
+    <v-chip
+      v-if="!hasMultipleEnvironments"
+      :color="props.color"
+      :variant="props.variant"
+      size="small"
+      :density="props.density"
+      prepend-icon="mdi-server-network"
+      class="font-weight-medium px-3"
+    >
+      <span v-if="props.showLabel" class="d-none d-sm-inline me-1 text-caption">
+        Servidor:
+      </span>
+      <strong class="text-caption">{{ currentEnvLabel }}</strong>
+      <v-tooltip v-if="activeEnvironment?.url || apiEnvironments[0]?.url" activator="parent" location="bottom">
+        {{ activeEnvironment?.url || apiEnvironments[0]?.url }}
+      </v-tooltip>
+    </v-chip>
+
+    <!-- Múltiples servidores configurados: menú desplegable -->
+    <v-menu v-else location="bottom end" transition="scale-transition">
       <template #activator="{ props: menuProps }">
         <v-btn
           v-bind="menuProps"

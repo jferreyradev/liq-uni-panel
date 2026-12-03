@@ -1,17 +1,21 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   parseEnvironments,
   loadApiEnvironments,
+  resolveEnvApiEnvironments,
+  getApiEnvironmentsSource,
   saveApiEnvironmentsToStorage,
   DEFAULT_API_ENVIRONMENTS,
-  STORAGE_ENVIRONMENTS_KEY
+  STORAGE_ENVIRONMENTS_KEY,
+  STORAGE_ACTIVE_ENV_ID_KEY,
+  STORAGE_ENV_FINGERPRINT_KEY
 } from '../apiEnvironments'
 
 describe('apiEnvironments multi-server configuration', () => {
   let store = {}
   const mockStorage = {
-    getItem: (key) => store[key] || null,
+    getItem: (key) => (key in store ? store[key] : null),
     setItem: (key, val) => { store[key] = String(val) },
     removeItem: (key) => { delete store[key] },
     clear: () => { store = {} }
@@ -23,6 +27,16 @@ describe('apiEnvironments multi-server configuration', () => {
     if (typeof window !== 'undefined') {
       window.localStorage = mockStorage
     }
+    vi.stubEnv('VITE_API_ENVIRONMENTS', '')
+    vi.stubEnv('API_ENVIRONMENTS', '')
+    vi.stubEnv('VITE_API_URL', '')
+    vi.stubEnv('VITE_API_URL_PROD', '')
+    vi.stubEnv('VITE_API_URL_DESA', '')
+    vi.stubEnv('VITE_API_KEY', '')
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
   })
 
   it('devuelve null al parsear entradas nulas o vacías', () => {
@@ -56,15 +70,40 @@ describe('apiEnvironments multi-server configuration', () => {
     expect(result[1].id).toBe('serv-2')
   })
 
-  it('guarda y carga ambientes desde localStorage', () => {
+  it('tolera comillas simples envolventes, comas finales y objeto único en VITE_API_ENVIRONMENTS', () => {
+    const wrappedWithSingleQuotes = `'[{"id":"tv","nombre":"Tafí Viejo","url":"https://api-tv.liqsysonline.com/","apiKey":"abc",}]'`
+    const parsedArray = parseEnvironments(wrappedWithSingleQuotes)
+    expect(parsedArray).toHaveLength(1)
+    expect(parsedArray[0]).toEqual({
+      id: 'tv',
+      nombre: 'Tafí Viejo',
+      url: 'https://api-tv.liqsysonline.com',
+      apiKey: 'abc'
+    })
+
+    const singleObject = JSON.stringify({
+      id: 'unico',
+      name: 'Servidor Único',
+      baseUrl: 'https://unico.api.com/',
+      key: 'k999'
+    })
+    const parsedObj = parseEnvironments(singleObject)
+    expect(parsedObj).toHaveLength(1)
+    expect(parsedObj[0]).toEqual({
+      id: 'unico',
+      nombre: 'Servidor Único',
+      url: 'https://unico.api.com',
+      apiKey: 'k999'
+    })
+  })
+
+  it('guarda y carga ambientes desde localStorage cuando no hay variable de entorno', () => {
     const customList = [
       { id: 'custom-1', nombre: 'Custom', url: 'https://custom.com', apiKey: 'sec123' }
     ]
 
     saveApiEnvironmentsToStorage(customList)
-    if (typeof window !== 'undefined' && window.localStorage) {
-      expect(window.localStorage.getItem(STORAGE_ENVIRONMENTS_KEY)).toContain('custom-1')
-    }
+    expect(window.localStorage.getItem(STORAGE_ENVIRONMENTS_KEY)).toContain('custom-1')
 
     const loaded = loadApiEnvironments()
     expect(loaded).toHaveLength(1)
@@ -73,25 +112,49 @@ describe('apiEnvironments multi-server configuration', () => {
   })
 
   it('devuelve la lista por defecto cuando no hay nada en storage ni en env', () => {
-    vi.stubEnv('VITE_API_ENVIRONMENTS', '')
-    vi.stubEnv('API_ENVIRONMENTS', '')
     const loaded = loadApiEnvironments()
     expect(loaded).toEqual(DEFAULT_API_ENVIRONMENTS)
-    expect(loaded.length).toBeGreaterThanOrEqual(2)
-    vi.unstubAllEnvs()
+    expect(getApiEnvironmentsSource()).toBe('default')
   })
 
-  it('carga ambientes definidos en variable de entorno cuando no hay en storage', () => {
+  it('prioriza VITE_API_ENVIRONMENTS y limpia localStorage obsoleto cuando cambia la configuración', () => {
+    // Simular navegador con servidores viejos en localStorage (sin firma o con firma vieja)
+    window.localStorage.setItem(
+      STORAGE_ENVIRONMENTS_KEY,
+      JSON.stringify([
+        { id: 'viejo', nombre: 'Servidor Viejo', url: 'https://viejo.com', apiKey: '' }
+      ])
+    )
+    window.localStorage.setItem(STORAGE_ACTIVE_ENV_ID_KEY, 'viejo')
+
     vi.stubEnv(
       'VITE_API_ENVIRONMENTS',
       JSON.stringify([
-        { id: 'env-test', nombre: 'Test Server', url: 'https://test.api.com', apiKey: 'k-test' }
+        { id: 'prod-tv', nombre: 'Tafí Viejo Prod', url: 'https://api-tv.liqsysonline.com', apiKey: 'key-prod' },
+        { id: 'prod-conc', nombre: 'Concepción Prod', url: 'https://api-conc.liqsysonline.com', apiKey: 'key-conc' }
       ])
     )
+
     const loaded = loadApiEnvironments()
-    expect(loaded).toHaveLength(1)
-    expect(loaded[0].id).toBe('env-test')
-    expect(loaded[0].apiKey).toBe('k-test')
-    vi.unstubAllEnvs()
+    expect(getApiEnvironmentsSource()).toBe('VITE_API_ENVIRONMENTS')
+    expect(loaded).toHaveLength(2)
+    expect(loaded[0].id).toBe('prod-tv')
+    expect(loaded[0].apiKey).toBe('key-prod')
+    expect(loaded[1].id).toBe('prod-conc')
+    // Se descartó el storage viejo y el activeEnvId obsoleto
+    expect(window.localStorage.getItem(STORAGE_ENVIRONMENTS_KEY)).toBe(null)
+    expect(window.localStorage.getItem(STORAGE_ACTIVE_ENV_ID_KEY)).toBe(null)
+    expect(window.localStorage.getItem(STORAGE_ENV_FINGERPRINT_KEY)).toMatch(/^VITE_API_ENVIRONMENTS:/)
+  })
+
+  it('soporta configuración simple VITE_API_URL + VITE_API_KEY cuando no hay VITE_API_ENVIRONMENTS', () => {
+    vi.stubEnv('VITE_API_URL', 'https://api-custom.liqsysonline.com/')
+    vi.stubEnv('VITE_API_KEY', 'simple-key-123')
+
+    const { list, source } = resolveEnvApiEnvironments()
+    expect(source).toBe('VITE_API_URL')
+    expect(list).toHaveLength(1)
+    expect(list[0].url).toBe('https://api-custom.liqsysonline.com')
+    expect(list[0].apiKey).toBe('simple-key-123')
   })
 })

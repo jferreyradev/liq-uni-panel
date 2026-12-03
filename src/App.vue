@@ -7,7 +7,7 @@ import { useItemsMenu } from '@/composables/useItemsMenu'
 import { useFilterStore } from '@/stores/filterStore'
 import { useTenantStore } from '@/stores/tenantStore'
 import { useLogStore } from '@/stores/logStore'
-import { TenantSelector, ApiEnvSelector, DiagnosticDialog, PromptAssistantDialog } from '@/shared/components'
+import { ApiEnvSelector, DiagnosticDialog, PromptAssistantDialog } from '@/shared/components'
 
 const storeFilter = useFilterStore()
 const tenantStore = useTenantStore()
@@ -324,11 +324,6 @@ function handleLogout(expired = false) {
         <!-- Selector de Servidor API (node-apiliq) -->
         <div class="flex-shrink-0">
           <ApiEnvSelector density="compact" :show-label="false" />
-        </div>
-
-        <!-- Selector de Municipio / Tenant -->
-        <div class="flex-shrink-0">
-          <TenantSelector density="compact" />
         </div>
 
         <!-- Indicador de Base de Datos Conectada (view/configServer) -->

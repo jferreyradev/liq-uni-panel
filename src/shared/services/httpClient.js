@@ -248,7 +248,7 @@ export async function request({
             datos.vErrorMsg ||
             datos.out?.vErrorMsg
           : typeof rawText === "string" && rawText.trim() && !rawText.trim().startsWith("<")
-            ? rawText.trim()
+            ? `HTTP ${response.status}: ${rawText.trim()}`
             : null;
 
       if (response.status === 401) {

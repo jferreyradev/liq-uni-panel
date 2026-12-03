@@ -94,26 +94,15 @@ function openDiagnosticsFromError() {
     class="fill-height d-flex flex-column align-center justify-center"
   >
     <v-card width="460" class="mx-auto elevation-4 rounded-lg">
-      <!-- Encabezado con Municipio Activo -->
+      <!-- Encabezado con Municipio Activo (resuelto por view/configServer) -->
       <div class="pa-5 bg-grey-lighten-4 rounded-t-lg border-b text-center">
         <v-avatar
           size="64"
           class="mb-2 elevation-1"
           rounded="sm"
-          :color="
-            tenantStore.activeTenantId === 'desarrollo'
-              ? 'deep-purple-darken-1'
-              : undefined
-          "
         >
-          <v-icon
-            v-if="tenantStore.activeTenantId === 'desarrollo'"
-            icon="mdi-flask"
-            size="x-large"
-            color="white"
-          ></v-icon>
           <v-img
-            v-else-if="tenantStore.tenantLogo"
+            v-if="tenantStore.tenantLogo"
             :src="tenantStore.tenantLogo"
             alt="Logo"
           />
@@ -125,7 +114,7 @@ function openDiagnosticsFromError() {
           ></v-icon>
         </v-avatar>
         <h2 class="text-h6 font-weight-bold mb-0 text-primary">
-          {{ tenantStore.tenantName }}
+          {{ filterStore.serverDescripcion || tenantStore.tenantName }}
         </h2>
         <div class="text-caption text-medium-emphasis">
           {{ tenantStore.tenantLocation }}

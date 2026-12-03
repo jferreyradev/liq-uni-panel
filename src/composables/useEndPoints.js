@@ -4,6 +4,8 @@ import { useTenantStore } from '@/stores/tenantStore'
 import { DEFAULT_ENDPOINTS, TENANTS } from '@/config/tenants'
 import {
   loadApiEnvironments,
+  resolveEnvApiEnvironments,
+  getApiEnvironmentsSource,
   saveApiEnvironmentsToStorage,
   STORAGE_ACTIVE_ENV_ID_KEY,
   DEFAULT_API_ENVIRONMENTS
@@ -111,8 +113,24 @@ const defaultEnvApiKey = import.meta.env?.VITE_API_KEY || ''
 const defaultEnvAdminKey = import.meta.env?.VITE_ADMIN_KEY || ''
 
 const apiEnvironments = ref(loadApiEnvironments())
+const apiEnvironmentsSource = ref(getApiEnvironmentsSource())
 
-function getStoredActiveEnvId() {
+function isDesaEnvironment(item) {
+  if (!item) return false
+  const haystack = `${item.id || ''} ${item.nombre || ''} ${item.url || ''}`.toLowerCase()
+  return haystack.includes('desa') || haystack.includes('local') || haystack.includes('dev')
+}
+
+function pickDefaultEnvId(list, envMode = 'Prod') {
+  if (!Array.isArray(list) || list.length === 0) return null
+  if (list.length === 1) return list[0].id
+  if (envMode === 'Desa') {
+    return (list.find(isDesaEnvironment) || list[0]).id
+  }
+  return (list.find((e) => !isDesaEnvironment(e)) || list[0]).id
+}
+
+function getStoredActiveEnvId(envMode = 'Prod') {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       const stored = window.localStorage.getItem(STORAGE_ACTIVE_ENV_ID_KEY)
@@ -123,17 +141,21 @@ function getStoredActiveEnvId() {
   } catch {
     // ignore
   }
+  // Si hay configuración explícita por variable de entorno, auto-seleccionar el servidor adecuado
+  if (apiEnvironmentsSource.value !== 'default' && apiEnvironments.value.length > 0) {
+    return pickDefaultEnvId(apiEnvironments.value, envMode)
+  }
   return null
 }
 
-const activeEnvId = ref(getStoredActiveEnvId())
+const env = ref(getStoredEnv())
+const activeEnvId = ref(getStoredActiveEnvId(env.value))
 
 const activeEnvironment = computed(() => {
   if (!activeEnvId.value) return null
   return apiEnvironments.value.find((e) => e.id === activeEnvId.value) || null
 })
 
-const env = ref(getStoredEnv())
 const desaBaseOverride = ref(getStoredValue(STORAGE_DESA_BASE_KEY, ''))
 const desaBoletasOverride = ref(getStoredValue(STORAGE_DESA_BOLETAS_KEY, ''))
 const desaSpOverride = ref(getStoredValue(STORAGE_DESA_SP_KEY, ''))
@@ -176,10 +198,11 @@ export function useEndPoints() {
     }
 
     // 3. Fallback a ambiente de producción por defecto si no hay ambiente seleccionado
-    const defaultProdUrl = DEFAULT_API_ENVIRONMENTS[1]?.url || 'https://api-tv.liqsysonline.com'
-    const defaultDesaUrl = DEFAULT_API_ENVIRONMENTS[0]?.url || 'https://api-desa.liqsysonline.com'
-    const tStore = getTenantStoreSafe()
-    const isDesaMode = env.value === 'Desa' || tStore?.activeTenantId === 'desarrollo'
+    const defaultProdUrl =
+      DEFAULT_API_ENVIRONMENTS.find((e) => e.id === 'rpi-tv')?.url || 'https://api-tv.liqsysonline.com'
+    const defaultDesaUrl =
+      DEFAULT_API_ENVIRONMENTS.find((e) => e.id === 'rpi-desa')?.url || 'https://api-desa.liqsysonline.com'
+    const isDesaMode = env.value === 'Desa'
     const targetUrl = isDesaMode ? defaultDesaUrl : defaultProdUrl
 
     return {
@@ -195,7 +218,7 @@ export function useEndPoints() {
 
   function buildApiHeaders(extraHeaders = {}) {
     const tStore = getTenantStoreSafe()
-    const isDesaMode = env.value === 'Desa' || tStore?.activeTenantId === 'desarrollo'
+    const isDesaMode = env.value === 'Desa'
 
     // Se envía el ID semántico del tenant (ej. 'concepcion', 'tafiviejo')
     const activeTenantId = tStore?.activeTenantId || 'concepcion'
@@ -268,11 +291,29 @@ export function useEndPoints() {
   function setProd() {
     env.value = 'Prod'
     setStoredEnv('Prod')
+    if (activeEnvId.value) {
+      const target = apiEnvironments.value.find((e) => !isDesaEnvironment(e))
+      if (target) {
+        activeEnvId.value = target.id
+        setStoredValue(STORAGE_ACTIVE_ENV_ID_KEY, target.id)
+      } else {
+        clearActiveApiEnvironment()
+      }
+    }
   }
 
   function setDesa() {
     env.value = 'Desa'
     setStoredEnv('Desa')
+    if (activeEnvId.value) {
+      const target = apiEnvironments.value.find(isDesaEnvironment)
+      if (target) {
+        activeEnvId.value = target.id
+        setStoredValue(STORAGE_ACTIVE_ENV_ID_KEY, target.id)
+      } else {
+        clearActiveApiEnvironment()
+      }
+    }
   }
 
   function setEnv(val) {
@@ -337,8 +378,8 @@ export function useEndPoints() {
     setStoredValue(STORAGE_DESA_PORT_HEADER, '')
   }
 
-  const isDesa = computed(() => env.value === 'Desa' || getTenantStoreSafe()?.activeTenantId === 'desarrollo')
-  const isProd = computed(() => env.value === 'Prod' && getTenantStoreSafe()?.activeTenantId !== 'desarrollo')
+  const isDesa = computed(() => env.value === 'Desa')
+  const isProd = computed(() => env.value === 'Prod')
 
   function setAuthToken(val) {
     authToken.value = val || ''
@@ -399,10 +440,21 @@ export function useEndPoints() {
   }
 
   function resetApiEnvironments() {
-    apiEnvironments.value = [...DEFAULT_API_ENVIRONMENTS]
+    const { list, source } = resolveEnvApiEnvironments()
+    apiEnvironments.value = [...list]
+    apiEnvironmentsSource.value = source
     saveApiEnvironmentsToStorage([])
-    activeEnvId.value = null
-    setStoredValue(STORAGE_ACTIVE_ENV_ID_KEY, '')
+    desaBaseOverride.value = ''
+    setStoredValue(STORAGE_DESA_BASE_KEY, '')
+
+    if (list.length > 0 && source !== 'default') {
+      const targetId = pickDefaultEnvId(list, env.value)
+      if (targetId) setApiEnvironment(targetId)
+    } else {
+      activeEnvId.value = null
+      setStoredValue(STORAGE_ACTIVE_ENV_ID_KEY, '')
+      setApiKey(defaultEnvApiKey)
+    }
   }
 
   return {
@@ -416,6 +468,7 @@ export function useEndPoints() {
     apiKeyOverride,
     adminKeyOverride,
     apiEnvironments,
+    apiEnvironmentsSource,
     activeEnvId,
     activeEnvironment,
     setApiEnvironment,

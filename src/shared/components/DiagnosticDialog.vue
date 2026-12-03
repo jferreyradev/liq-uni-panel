@@ -21,8 +21,10 @@ const {
   setAdminKey,
   clearAuthToken,
   apiEnvironments,
+  apiEnvironmentsSource,
   activeEnvId,
-  setApiEnvironment
+  setApiEnvironment,
+  resetApiEnvironments
 } = useEndPoints()
 const tenantStore = useTenantStore()
 
@@ -58,6 +60,21 @@ function selectApiEnvironment(envItem) {
   editBoletas.value = `${envItem.url}/api`
   editSp.value = `${envItem.url}/api`
   editApiKey.value = envItem.apiKey
+}
+
+function handleReloadFromEnv() {
+  resetApiEnvironments()
+  const active = apiEnvironments.value.find((e) => e.id === activeEnvId.value) || apiEnvironments.value[0]
+  if (active) {
+    editBase.value = active.url
+    editBoletas.value = `${active.url}/api`
+    editSp.value = `${active.url}/api`
+    editApiKey.value = active.apiKey || ''
+  }
+  saveSuccess.value = true
+  setTimeout(() => {
+    saveSuccess.value = false
+  }, 3000)
 }
 
 function handleSaveEndpoints() {
@@ -298,8 +315,29 @@ function copyLogsToClipboard() {
           </v-alert>
 
           <div class="mb-3">
-            <div class="text-caption font-weight-bold mb-1">
-              Servidores API Configurados (API_ENVIRONMENTS):
+            <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-2">
+              <div class="d-flex align-center ga-2">
+                <span class="text-caption font-weight-bold">
+                  Servidores API Configurados:
+                </span>
+                <v-chip
+                  size="x-small"
+                  :color="apiEnvironmentsSource === 'default' ? 'warning' : 'success'"
+                  variant="tonal"
+                  class="font-weight-bold"
+                >
+                  Origen: {{ apiEnvironmentsSource === 'default' ? 'Valores por defecto' : apiEnvironmentsSource }}
+                </v-chip>
+              </div>
+              <v-btn
+                size="x-small"
+                variant="tonal"
+                color="primary"
+                prepend-icon="mdi-refresh"
+                @click="handleReloadFromEnv"
+              >
+                Recargar desde entorno
+              </v-btn>
             </div>
             <div class="d-flex flex-wrap gap-2 mb-2">
               <v-btn
