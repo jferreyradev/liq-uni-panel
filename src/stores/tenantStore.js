@@ -1,6 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { TENANTS, DEFAULT_TENANT_ID, getTenantById, resolveTenantFromConfig } from '@/config/tenants'
+import {
+  TENANTS,
+  DEFAULT_TENANT_ID,
+  getTenantById,
+  resolveTenantFromConfig,
+  resolveTenantFromEnvironment
+} from '@/config/tenants'
 
 const STORAGE_KEY = 'liq_tenant_id'
 
@@ -69,6 +75,16 @@ export const useTenantStore = defineStore('tenant', () => {
     return false
   }
 
+  function syncWithApiEnvironment(envObj) {
+    const matched = resolveTenantFromEnvironment(envObj)
+    if (matched) {
+      activeTenantId.value = matched.id
+      setStoredTenantId(matched.id)
+      return true
+    }
+    return false
+  }
+
   return {
     activeTenantId,
     tenantsList,
@@ -83,6 +99,7 @@ export const useTenantStore = defineStore('tenant', () => {
     isPredeterminedByServer,
     serverConfig,
     setTenant,
-    syncWithServerConfig
+    syncWithServerConfig,
+    syncWithApiEnvironment
   }
 })

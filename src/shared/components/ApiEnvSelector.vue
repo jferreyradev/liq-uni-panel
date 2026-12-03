@@ -5,6 +5,7 @@ import { useEndPoints } from '@/composables/useEndPoints'
 import { useUserStore } from '@/stores/userStore'
 import { useFilterStore } from '@/stores/filterStore'
 import { useLogStore } from '@/stores/logStore'
+import { useTenantStore } from '@/stores/tenantStore'
 
 const props = defineProps({
   variant: {
@@ -29,6 +30,7 @@ const router = useRouter()
 const userStore = useUserStore()
 const filterStore = useFilterStore()
 const logStore = useLogStore()
+const tenantStore = useTenantStore()
 
 const {
   apiEnvironments,
@@ -45,6 +47,11 @@ const hasMultipleEnvironments = computed(() => (apiEnvironments.value?.length ||
 
 function handleSelectEnv(envId) {
   setApiEnvironment(envId)
+
+  // Actualizar visualmente logo y nombre según el servidor elegido inmediatamente
+  if (activeEnvironment.value) {
+    tenantStore.syncWithApiEnvironment(activeEnvironment.value)
+  }
 
   // Cierre de sesión por seguridad al cambiar de backend
   userStore.$reset()

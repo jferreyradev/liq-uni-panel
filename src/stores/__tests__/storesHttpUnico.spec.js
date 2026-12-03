@@ -58,6 +58,21 @@ describe('stores migrados al cliente HTTP unico', () => {
       expect(store.serverConfigError).toContain('403')
       expect(store.serverConfigLoading).toBe(false)
     })
+
+    it('intenta fallback a /api/config cuando view/configServer responde 500', async () => {
+      global.fetch
+        .mockResolvedValueOnce(respuesta('error vista', { status: 500 }))
+        .mockResolvedValueOnce(respuesta([{ AMBIENTE: 'PROD', DESCRIPCION: 'Concepción', IDREP: 300 }]))
+
+      const store = useFilterStore()
+      await store.setConfig()
+
+      expect(global.fetch).toHaveBeenCalledTimes(2)
+      expect(global.fetch.mock.calls[0][0]).toBe(`${API_BASE}/api/view/configServer`)
+      expect(global.fetch.mock.calls[1][0]).toBe(`${API_BASE}/api/config`)
+      expect(store.serverConfig.DESCRIPCION).toBe('Concepción')
+      expect(store.serverConfigError).toBe(null)
+    })
   })
 
   describe('personasStore', () => {

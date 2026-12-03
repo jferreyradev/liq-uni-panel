@@ -128,16 +128,23 @@ export const useFilterStore = defineStore('filter', {
       this.serverConfigLoading = true
       this.serverConfigError = null
       try {
-        const res = await leerDatos('view/configServer')
+        let res = await leerDatos('view/configServer')
+        if (!res.operacionOk && (res.estado === 404 || res.estado >= 500)) {
+          const fallback = await leerDatos('config')
+          if (fallback.operacionOk) {
+            res = fallback
+          }
+        }
         if (!res.operacionOk) {
           throw new Error(res.errmsg || `Error ${res.estado} al obtener configuración`)
         }
-        const data = res.datos
-        if (data?.[0]) {
-          this.serverConfig = data[0]
+        const raw = res.datos
+        const configObj = Array.isArray(raw) ? raw[0] : (raw && typeof raw === 'object' ? raw : null)
+        if (configObj) {
+          this.serverConfig = configObj
           try {
             const tenantStore = useTenantStore()
-            tenantStore.syncWithServerConfig(data[0])
+            tenantStore.syncWithServerConfig(configObj)
           } catch (_) {
             // Ignorar fuera de contexto Pinia
           }
@@ -146,7 +153,17 @@ export const useFilterStore = defineStore('filter', {
         }
       } catch (err) {
         this.serverConfigError = err.message
-        console.error('[filterStore setConfig]', err)
+        // Si configServer falló, al menos sincronizar el municipio visual con el servidor API activo
+        try {
+          const { activeEnvironment } = useEndPoints()
+          const tenantStore = useTenantStore()
+          if (activeEnvironment.value) {
+            tenantStore.syncWithApiEnvironment(activeEnvironment.value)
+          }
+        } catch (_) {
+          // Ignorar fuera de contexto Pinia
+        }
+        console.warn('[filterStore setConfig]', err.message || err)
       } finally {
         this.serverConfigLoading = false
       }

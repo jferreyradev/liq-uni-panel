@@ -134,3 +134,30 @@ export function resolveTenantFromConfig(config) {
 
   return null
 }
+
+/**
+ * Infiere el municipio a partir de la definición del servidor API activo
+ * (id, nombre o url) cuando `view/configServer` aún no respondió o falló.
+ *
+ * @param {{id?: string, nombre?: string, url?: string}|null} envObj
+ * @returns {typeof TENANTS[0] | null}
+ */
+export function resolveTenantFromEnvironment(envObj) {
+  if (!envObj || typeof envObj !== 'object') return null
+  const text = `${envObj.id || ''} ${envObj.nombre || ''} ${envObj.url || ''}`.toLowerCase()
+
+  if (text.includes('tafi') || text.includes('tafí') || text.includes('api-tv') || text.includes('-tv')) {
+    return TENANTS.find((t) => t.id === 'tafiviejo') || null
+  }
+  if (text.includes('concep') || text.includes('api-con') || text.includes('-con')) {
+    return TENANTS.find((t) => t.id === 'concepcion') || null
+  }
+  if (text.includes('burru') || text.includes('api-bur') || text.includes('-bur')) {
+    return TENANTS.find((t) => t.id === 'burruyacu') || null
+  }
+  if (text.includes('tranca') || text.includes('api-tra') || text.includes('-tra')) {
+    return TENANTS.find((t) => t.id === 'trancas') || null
+  }
+
+  return null
+}
