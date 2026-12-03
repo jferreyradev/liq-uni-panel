@@ -90,6 +90,7 @@ function zonaDe(ruta) {
 
   const raiz = sinTests[1]
   if (!raiz || raiz === 'modules') return null
+  if (sinTests.length === 2) return 'src'
   return `src/${raiz}`
 }
 

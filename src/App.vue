@@ -7,15 +7,13 @@ import { useItemsMenu } from '@/composables/useItemsMenu'
 import { useFilterStore } from '@/stores/filterStore'
 import { useTenantStore } from '@/stores/tenantStore'
 import { useLogStore } from '@/stores/logStore'
-import { ApiEnvSelector, DiagnosticDialog, PromptAssistantDialog } from '@/shared/components'
+import { ApiEnvSelector, DiagnosticDialog } from '@/shared/components'
 
 const storeFilter = useFilterStore()
 const tenantStore = useTenantStore()
 const store = useUserStore()
 const logStore = useLogStore()
 const { itemsMenu, setItemsMenu } = useItemsMenu()
-
-const mostrarPromptAssistant = ref(false)
 
 // El logo del municipio es un recurso remoto: si no carga, se cae al ícono.
 const logoFallo = ref(false)
@@ -243,8 +241,10 @@ function handleLogout(expired = false) {
         variant="text"
         density="compact"
         class="me-1"
+        aria-label="Menú lateral"
         @click.stop="drawer = !drawer"
       >
+        <v-icon icon="mdi-menu" />
         <v-tooltip activator="parent" location="bottom">Menú lateral</v-tooltip>
       </v-app-bar-nav-icon>
 
@@ -366,50 +366,44 @@ function handleLogout(expired = false) {
       <div class="d-flex align-center flex-shrink-0 ga-1 ms-2">
         <!-- Conmutador Tema Claro/Oscuro -->
         <v-btn
-          icon="mdi-theme-light-dark"
+          icon
           size="small"
           density="compact"
           variant="text"
           color="white"
+          aria-label="Cambiar tema"
           @click="toggleTheme"
         >
+          <v-icon icon="mdi-theme-light-dark" />
           <v-tooltip activator="parent" location="bottom">Cambiar tema</v-tooltip>
         </v-btn>
 
         <!-- Botón Diagnóstico y Logs -->
         <v-btn
-          icon="mdi-bug-outline"
+          icon
           size="small"
           density="compact"
           variant="text"
           :color="logStore.hasErrors ? 'amber-accent-2' : 'white'"
+          aria-label="Diagnóstico y Logs"
           @click="logStore.openDialog"
         >
+          <v-icon icon="mdi-bug-outline" />
           <v-tooltip activator="parent" location="bottom">Diagnóstico y Logs</v-tooltip>
-        </v-btn>
-
-        <!-- Botón Asistente de Prompts Antigravity -->
-        <v-btn
-          icon="mdi-robot-outline"
-          size="small"
-          density="compact"
-          variant="text"
-          color="white"
-          @click="mostrarPromptAssistant = true"
-        >
-          <v-tooltip activator="parent" location="bottom">Asistente de Prompts (Antigravity)</v-tooltip>
         </v-btn>
 
         <!-- Botón Salir Rápido -->
         <v-btn
-          v-if="store.isAuth"
-          icon="mdi-logout"
+          v-if="store.auth"
+          icon
           size="small"
           density="compact"
           variant="text"
           color="white"
+          aria-label="Cerrar sesión"
           @click="handleLogout"
         >
+          <v-icon icon="mdi-logout" />
           <v-tooltip activator="parent" location="bottom">Cerrar sesión</v-tooltip>
         </v-btn>
 
@@ -419,12 +413,14 @@ function handleLogout(expired = false) {
             <template #activator="{ props: userProps }">
               <v-btn
                 v-bind="userProps"
-                icon="mdi-account-circle"
+                icon
                 size="small"
                 density="compact"
                 variant="text"
                 color="white"
+                aria-label="Menú de usuario"
               >
+                <v-icon icon="mdi-account-circle" />
                 <v-tooltip activator="parent" location="bottom">
                   {{ store.user?.USERNAME || store.user?.NOMBRE || 'Usuario' }}
                 </v-tooltip>
@@ -585,9 +581,6 @@ function handleLogout(expired = false) {
 
     <!-- Componente Global de Diagnóstico -->
     <DiagnosticDialog />
-
-    <!-- Asistente de Prompts y Requerimientos -->
-    <PromptAssistantDialog v-model="mostrarPromptAssistant" />
   </v-layout>
 </template>
 
