@@ -23,8 +23,9 @@ export const DEFAULT_ENDPOINTS = {
 export const TENANTS = [
   {
     id: 'concepcion',
-    idrep: 300,
-    cela: '0030',
+    idrep: 470,
+    idreps: [470, 469],
+    cela: '',
     name: 'Municipalidad de Concepción',
     shortName: 'Concepción',
     location: 'Concepción - Tucumán',
@@ -35,8 +36,9 @@ export const TENANTS = [
   },
   {
     id: 'burruyacu',
-    idrep: 470,
-    cela: '0047',
+    idrep: 484,
+    idreps: [484],
+    cela: '',
     name: 'Municipalidad de Burruyacú',
     shortName: 'Burruyacú',
     location: 'Burruyacú - Tucumán',
@@ -48,6 +50,7 @@ export const TENANTS = [
   {
     id: 'tafiviejo',
     idrep: 400,
+    idreps: [400],
     cela: '0046',
     name: 'Municipalidad de Tafí Viejo',
     shortName: 'Tafí Viejo',
@@ -60,6 +63,7 @@ export const TENANTS = [
   {
     id: 'trancas',
     idrep: 500,
+    idreps: [500],
     cela: '0050',
     name: 'Municipalidad de Trancas',
     shortName: 'Trancas',
@@ -99,24 +103,12 @@ export function resolveTenantFromConfig(config) {
   if (!config || typeof config !== 'object') return null
 
   const idRep = Number(config.IDREP || config.IdRep)
-  const cela = String(config.CELA || config.Cela || '').trim()
+  const cela = String(config.CELA ?? config.Cela ?? '').trim()
   const descripcion = String(
     config.DESCRIPCION || config.Descripcion || config.AMBIENTE || config.Ambiente || ''
   ).toLowerCase().trim()
 
-  // 1. Coincidencia por IDREP exacto
-  if (idRep) {
-    const byRep = TENANTS.find((t) => t.idrep === idRep)
-    if (byRep) return byRep
-  }
-
-  // 2. Coincidencia por CELA exacto
-  if (cela) {
-    const byCela = TENANTS.find((t) => t.cela && t.cela === cela)
-    if (byCela) return byCela
-  }
-
-  // 3. Coincidencia semántica por DESCRIPCION / Nombre
+  // 1. Coincidencia semántica explícita por DESCRIPCION / Nombre
   if (descripcion) {
     if (descripcion.includes('tafi') || descripcion.includes('tafí')) {
       return TENANTS.find((t) => t.id === 'tafiviejo') || null
@@ -130,6 +122,20 @@ export function resolveTenantFromConfig(config) {
     if (descripcion.includes('tranca')) {
       return TENANTS.find((t) => t.id === 'trancas') || null
     }
+  }
+
+  // 2. Coincidencia por IDREP exacto (soporta múltiples reparticiones por municipio, ej. 470 y 469 en Concepción)
+  if (idRep) {
+    const byRep = TENANTS.find(
+      (t) => t.idrep === idRep || (Array.isArray(t.idreps) && t.idreps.includes(idRep))
+    )
+    if (byRep) return byRep
+  }
+
+  // 3. Coincidencia por CELA exacto (ignorando valores vacíos o '0'/'0000')
+  if (cela && !/^0+$/.test(cela)) {
+    const byCela = TENANTS.find((t) => t.cela && t.cela === cela)
+    if (byCela) return byCela
   }
 
   return null

@@ -131,16 +131,24 @@ describe('TenantStore and Multi-Tenant Integration', () => {
     expect(store.tenantName).toContain('Tafí Viejo')
     expect(store.isPredeterminedByServer).toBe(true)
 
-    // Respuesta con descripción explícita de Concepción
+    // Respuesta real de Concepción (IDREP 470, CELA 0)
     store.syncWithServerConfig({
-      IDREP: 300,
+      IDREP: 470,
+      CELA: '0',
       DESCRIPCION: 'MUNICIPALIDAD DE CONCEPCION'
     })
     expect(store.activeTenantId).toBe('concepcion')
 
-    // Respuesta con IDREP de Burruyacú
+    // Respuesta de HCD Concepción (IDREP 469, CELA 0) sin descripción
     store.syncWithServerConfig({
-      IDREP: 470
+      IDREP: 469,
+      CELA: 0
+    })
+    expect(store.activeTenantId).toBe('concepcion')
+
+    // Respuesta con IDREP de Burruyacú (484)
+    store.syncWithServerConfig({
+      IDREP: 484
     })
     expect(store.activeTenantId).toBe('burruyacu')
 
