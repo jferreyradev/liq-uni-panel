@@ -23,6 +23,7 @@ const {
   apiEnvironments,
   apiEnvironmentsSource,
   activeEnvId,
+  activeEnvironment,
   setApiEnvironment,
   resetApiEnvironments
 } = useEndPoints()
@@ -162,17 +163,18 @@ function copyLogsToClipboard() {
 
       <!-- Estado Rápido Superior -->
       <div class="pa-3 bg-grey-lighten-4 border-b d-flex flex-wrap align-center justify-space-between gap-2">
-        <div class="d-flex align-center">
+        <div class="d-flex align-center flex-wrap ga-2">
           <v-chip
             size="small"
-            :color="tenantStore.activeTenantId === 'desarrollo' ? 'warning' : 'primary'"
+            color="primary"
             variant="flat"
-            class="me-2 font-weight-bold"
+            prepend-icon="mdi-server-network"
+            class="font-weight-bold"
           >
-            {{ tenantStore.activeTenantId === 'desarrollo' ? 'Entorno: DESARROLLO' : 'Entorno: PRODUCCIÓN' }}
+            {{ activeEnvironment?.nombre || apiBase }}
           </v-chip>
           <span class="text-caption text-medium-emphasis">
-            Entorno Activo: <strong>{{ tenantStore.tenantName }}</strong> (Key: {{ tenantStore.tenantKey }}, Puerto: {{ tenantStore.tenantPort }})
+            Municipio: <strong>{{ filterStore.serverDescripcion || tenantStore.tenantName }}</strong>
           </span>
         </div>
 
@@ -586,7 +588,9 @@ function copyLogsToClipboard() {
                   </tr>
                   <tr>
                     <td class="font-weight-bold">Headers Enviados:</td>
-                    <td class="text-caption font-mono">x-project-key: {{ tenantStore.tenantKey }} &bull; x-project-port: {{ tenantStore.tenantPort }}</td>
+                    <td class="text-caption font-mono">
+                      x-project-key: {{ tenantStore.tenantKey }}<span v-if="tenantStore.tenantPort"> &bull; x-project-port: {{ tenantStore.tenantPort }}</span>
+                    </td>
                   </tr>
                 </tbody>
               </v-table>

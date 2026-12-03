@@ -3,12 +3,10 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useTenantStore } from '@/stores/tenantStore'
 import { useFilterStore } from '@/stores/filterStore'
-import { useEndPoints } from '@/composables/useEndPoints'
 
 const router = useRouter()
 const tenantStore = useTenantStore()
 const filterStore = useFilterStore()
-const { env } = useEndPoints()
 
 const activeTenant = computed(() => tenantStore.activeTenant)
 
@@ -127,14 +125,6 @@ const modules = [
               <v-chip size="small" color="primary" variant="flat" class="me-2 mb-2">
                 <v-icon icon="mdi-calendar-clock" start></v-icon>
                 Período: {{ filterStore.periodoString || 'No establecido' }}
-              </v-chip>
-              <v-chip size="small" color="secondary" variant="outlined" class="me-2 mb-2">
-                <v-icon icon="mdi-server-network" start></v-icon>
-                Ambiente: {{ env }}
-              </v-chip>
-              <v-chip size="small" color="info" variant="outlined" class="me-2 mb-2">
-                <v-icon icon="mdi-numeric" start></v-icon>
-                Puerto: {{ activeTenant.projectPort }}
               </v-chip>
             </div>
           </v-col>
