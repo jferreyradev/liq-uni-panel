@@ -141,6 +141,16 @@ const modules = [
             </v-btn>
             <div class="d-flex ga-2 w-100 justify-md-end justify-center flex-wrap">
               <v-btn
+                color="indigo"
+                variant="tonal"
+                size="small"
+                prepend-icon="mdi-format-list-numbered"
+                @click="router.push('/operaciones?tab=guia')"
+              >
+                Proceso de Liquidación
+                <v-chip size="x-small" color="primary" variant="flat" class="ms-1 font-weight-bold">NUEVO</v-chip>
+              </v-btn>
+              <v-btn
                 color="teal-darken-1"
                 variant="tonal"
                 size="small"

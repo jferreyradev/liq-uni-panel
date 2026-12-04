@@ -1,0 +1,300 @@
+<script setup>
+import { ref, computed, onMounted } from "vue";
+import { getVto, getFechaToAPIFromMMYYYY, getVtoActual } from "@/utils/formatos";
+import { rules } from "@/utils/reglasValidacion";
+import { leerDatos, ejecutarSP_SinEspera } from "@/shared/services/apiService";
+import { useFilterStore } from "@/stores/filterStore";
+import { ConfirmacionDialog } from "@/shared/components";
+
+/**
+ * Endpoint del Stored Procedure de Cambio / Apertura de Período en `node-apiliq`.
+ * Centralizado aquí para ajustarlo en una sola línea si difiere el alias en el servidor.
+ */
+const SP_CAMBIO_PERIODO = "sp/cambioPeriodo";
+
+const props = defineProps({
+  procesosEnCurso: {
+    type: Number,
+    default: 0,
+  },
+  resumenSalidas: {
+    type: Array,
+    default: () => [],
+  },
+});
+
+const emit = defineEmits(["proceso-iniciado"]);
+
+const filterStore = useFilterStore();
+const repId = computed(() => Number(filterStore.serverIdRep || filterStore.serverConfig?.IDREP) || 0);
+const repNombre = computed(
+  () =>
+    filterStore.serverDescripcion ||
+    (repId.value ? `Repartición #${repId.value}` : "General (Todas las reparticiones)")
+);
+
+const form = ref(null);
+const formValido = ref(false);
+const isLoading = ref(false);
+const isRunning = ref(false);
+
+const periodoActivo = ref("");
+const nuevoPeriodo = ref("");
+
+const mostrarConfirmacion = ref(false);
+const alertMensaje = ref("");
+const alertTipo = ref("success");
+const mostrarAlert = ref(false);
+
+function calcularMesSiguiente(mmyyyy) {
+  const match = /^(\d{2})\/(\d{4})$/.exec(String(mmyyyy || "").trim());
+  if (!match) return getVtoActual();
+  let mes = Number(match[1]) + 1;
+  let anio = Number(match[2]);
+  if (mes > 12) {
+    mes = 1;
+    anio += 1;
+  }
+  return `${String(mes).padStart(2, "0")}/${anio}`;
+}
+
+const salidasPendientes = computed(() =>
+  (props.resumenSalidas || []).filter((s) => !s.disponible)
+);
+
+async function cargarPeriodoActivo() {
+  isLoading.value = true;
+  try {
+    const { datos, operacionOk } = await leerDatos("view/periodo", {
+      query: { Activo: 1 },
+    });
+    if (operacionOk && Array.isArray(datos) && datos.length > 0 && datos[0]?.PERIODO) {
+      periodoActivo.value = getVto(datos[0].PERIODO) || getVtoActual();
+    } else {
+      periodoActivo.value = getVtoActual();
+    }
+  } catch {
+    periodoActivo.value = getVtoActual();
+  } finally {
+    nuevoPeriodo.value = calcularMesSiguiente(periodoActivo.value);
+    isLoading.value = false;
+  }
+}
+
+onMounted(() => {
+  cargarPeriodoActivo();
+});
+
+async function solicitarConfirmacion() {
+  if (form.value) {
+    const { valid } = await form.value.validate();
+    if (!valid) return;
+  }
+
+  const fechaNueva = getFechaToAPIFromMMYYYY(nuevoPeriodo.value);
+  if (!fechaNueva) {
+    alertTipo.value = "error";
+    alertMensaje.value = "El nuevo período ingresado no es válido (formato esperado: MM/AAAA).";
+    mostrarAlert.value = true;
+    return;
+  }
+
+  if (nuevoPeriodo.value.trim() === periodoActivo.value.trim()) {
+    alertTipo.value = "warning";
+    alertMensaje.value = `El período ${nuevoPeriodo.value} ya se encuentra activo en Oracle.`;
+    mostrarAlert.value = true;
+    return;
+  }
+
+  mostrarConfirmacion.value = true;
+}
+
+async function ejecutarCambioPeriodo() {
+  mostrarConfirmacion.value = false;
+  isRunning.value = true;
+  mostrarAlert.value = false;
+
+  const fechaPeriodo = getFechaToAPIFromMMYYYY(nuevoPeriodo.value);
+  if (!fechaPeriodo) {
+    alertTipo.value = "error";
+    alertMensaje.value = "El formato del nuevo período no es válido. Debe ser MM/AAAA.";
+    mostrarAlert.value = true;
+    isRunning.value = false;
+    return;
+  }
+
+  const payload = {
+    Periodo: fechaPeriodo,
+    GrupoRep: repId.value ? 0 : 1,
+    Rep: repId.value,
+  };
+
+  try {
+    const { salida, errmsg, estado } = await ejecutarSP_SinEspera(SP_CAMBIO_PERIODO, payload);
+    if (salida === 0) {
+      alertTipo.value = "success";
+      alertMensaje.value = `Cambio de período iniciado correctamente hacia ${nuevoPeriodo.value}.`;
+      emit("proceso-iniciado", { tipo: "cambio_periodo", payload });
+      await filterStore.setPer();
+      await cargarPeriodoActivo();
+    } else if (estado === 404) {
+      alertTipo.value = "warning";
+      alertMensaje.value = `El endpoint ${SP_CAMBIO_PERIODO} aún no está expuesto en el servidor backend. Verificá el nombre del SP en node-apiliq.`;
+    } else {
+      alertTipo.value = "error";
+      alertMensaje.value =
+        errmsg || `No se pudo iniciar el cambio de período en el servidor (${SP_CAMBIO_PERIODO}).`;
+    }
+  } catch (err) {
+    alertTipo.value = "error";
+    alertMensaje.value = err?.message || "Error al solicitar el cambio de período.";
+  } finally {
+    isRunning.value = false;
+    mostrarAlert.value = true;
+  }
+}
+
+defineExpose({
+  periodoActivo,
+  nuevoPeriodo,
+  cargarPeriodoActivo,
+  ejecutarCambioPeriodo,
+});
+</script>
+
+<template>
+  <v-card class="elevation-1 border" rounded="lg">
+    <v-card-title class="d-flex align-center py-3 px-4 bg-grey-lighten-4 border-b">
+      <v-avatar color="indigo" size="32" class="me-2 text-white">
+        <v-icon icon="mdi-calendar-sync" size="small"></v-icon>
+      </v-avatar>
+      <div>
+        <div class="text-subtitle-1 font-weight-bold">Cambio / Apertura de Período</div>
+        <div class="text-caption text-medium-emphasis">
+          Paso inicial del ciclo: cierra el período saliente y habilita el nuevo período activo en Oracle (<code>view/periodo?Activo=1</code>).
+        </div>
+      </div>
+    </v-card-title>
+
+    <v-card-text class="pa-4">
+      <v-alert
+        v-model="mostrarAlert"
+        :type="alertTipo"
+        variant="tonal"
+        density="comfortable"
+        closable
+        class="mb-4"
+      >
+        {{ alertMensaje }}
+      </v-alert>
+
+      <!-- Precondiciones del período saliente -->
+      <v-alert
+        v-if="procesosEnCurso > 0"
+        type="error"
+        variant="tonal"
+        density="compact"
+        icon="mdi-alert-octagon"
+        class="mb-3 text-caption"
+      >
+        <strong>Atención:</strong> Hay {{ procesosEnCurso }} proceso(s) aún en ejecución en el Monitor (<code>view/logProcesos</code>).
+        Esperá a que finalicen antes de cambiar de período.
+      </v-alert>
+
+      <v-alert
+        v-else-if="salidasPendientes.length > 0"
+        type="warning"
+        variant="tonal"
+        density="compact"
+        icon="mdi-alert-outline"
+        class="mb-3 text-caption"
+      >
+        <strong>Verificación del período saliente ({{ periodoActivo || "—" }}):</strong>
+        Aún figuran pendientes {{ salidasPendientes.length }} salida(s) ({{ salidasPendientes.map((s) => s.titulo).join(", ") }}).
+        Verificá que el mes anterior esté cerrado antes de avanzar.
+      </v-alert>
+
+      <v-form ref="form" v-model="formValido" @submit.prevent="solicitarConfirmacion">
+        <v-row align="center">
+          <v-col cols="12" sm="6" md="3">
+            <div class="border rounded px-3 py-2 bg-indigo-lighten-5 h-100 d-flex flex-column justify-center">
+              <div class="text-caption text-medium-emphasis">Período Activo Actual</div>
+              <div class="text-subtitle-1 font-weight-bold text-indigo d-flex align-center">
+                <v-icon icon="mdi-calendar-check" size="small" class="me-1"></v-icon>
+                <span v-if="isLoading">Consultando...</span>
+                <span v-else>{{ periodoActivo || "No detectado" }}</span>
+              </div>
+            </div>
+          </v-col>
+
+          <v-col cols="12" sm="6" md="3">
+            <v-text-field
+              v-model="nuevoPeriodo"
+              label="Nuevo Período a Abrir (MM/AAAA)"
+              placeholder="MM/AAAA"
+              variant="outlined"
+              density="compact"
+              hide-details="auto"
+              prepend-inner-icon="mdi-calendar-arrow-right"
+              :rules="[
+                (v) => !!v || 'Período requerido',
+                ...rules.mmyyyy,
+                (val) => rules.longitudEntre(val, 6, 7),
+              ]"
+            ></v-text-field>
+          </v-col>
+
+          <v-col cols="12" sm="12" md="6">
+            <div class="border rounded px-3 py-2 bg-grey-lighten-5 h-100 d-flex flex-column justify-center">
+              <div class="text-caption text-medium-emphasis">Repartición Activa</div>
+              <div class="text-body-2 font-weight-bold text-primary d-flex align-center text-truncate">
+                <v-icon icon="mdi-domain" size="small" class="me-1"></v-icon>
+                {{ repNombre }}
+              </div>
+            </div>
+          </v-col>
+        </v-row>
+
+        <v-divider class="my-4"></v-divider>
+
+        <div class="d-flex justify-space-between align-center flex-wrap ga-2">
+          <div class="text-caption text-medium-emphasis">
+            <v-icon icon="mdi-information-outline" size="small" class="me-1"></v-icon>
+            Invoca <code>{{ SP_CAMBIO_PERIODO }}</code> y luego refresca el período activo del panel.
+          </div>
+
+          <div class="d-flex align-center ga-2">
+            <v-btn
+              variant="outlined"
+              color="primary"
+              prepend-icon="mdi-refresh"
+              :loading="isLoading"
+              @click="cargarPeriodoActivo"
+            >
+              Releer Período
+            </v-btn>
+
+            <v-btn
+              color="indigo"
+              prepend-icon="mdi-calendar-sync"
+              :loading="isRunning"
+              :disabled="isRunning || isLoading || procesosEnCurso > 0"
+              @click="solicitarConfirmacion"
+            >
+              Ejecutar Cambio de Período
+            </v-btn>
+          </div>
+        </div>
+      </v-form>
+    </v-card-text>
+
+    <v-dialog v-model="mostrarConfirmacion" max-width="520px">
+      <ConfirmacionDialog
+        titulo="Confirmar Cambio de Período"
+        :mensaje="`¿Está seguro de cerrar el período ${periodoActivo || 'actual'} y habilitar el nuevo período ${nuevoPeriodo} para ${repNombre}? Esta operación impacta todo el ciclo de liquidación.`"
+        :cerrar="() => (mostrarConfirmacion = false)"
+        :aceptar="ejecutarCambioPeriodo"
+      />
+    </v-dialog>
+  </v-card>
+</template>

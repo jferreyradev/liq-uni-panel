@@ -479,11 +479,13 @@ describe("Módulo de Operaciones", () => {
       await flushPromises();
 
       expect(wrapper.text()).toContain("Módulo de Operaciones");
-      expect(wrapper.text()).toContain("1. Transformación");
-      expect(wrapper.text()).toContain("2. Liquidaciones");
-      expect(wrapper.text()).toContain("3. Boletas");
-      expect(wrapper.text()).toContain("4. Acreditaciones");
-      expect(wrapper.text()).toContain("5. IPSST (DDJJ)");
+      expect(wrapper.text()).toContain("0. Proceso General");
+      expect(wrapper.text()).toContain("1. Cambio de Período");
+      expect(wrapper.text()).toContain("2. Transformación");
+      expect(wrapper.text()).toContain("3. Liquidaciones");
+      expect(wrapper.text()).toContain("4. Boletas");
+      expect(wrapper.text()).toContain("5. Acreditaciones");
+      expect(wrapper.text()).toContain("6. IPSST (DDJJ)");
       expect(wrapper.text()).toContain("Monitor");
     });
 
