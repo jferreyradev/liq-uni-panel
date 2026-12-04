@@ -59,6 +59,18 @@ watch(periodo, (val) => {
 });
 
 watch(
+  () => [store.month, store.year],
+  ([m, y]) => {
+    if (m && y) {
+      const next = `${String(Number(m)).padStart(2, "0")}/${y}`;
+      if (periodo.value !== next) {
+        periodo.value = next;
+      }
+    }
+  }
+);
+
+watch(
   tipoLiqSelected,
   (val) => {
     if (val && val.value !== undefined) {

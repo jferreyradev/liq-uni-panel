@@ -148,7 +148,7 @@ onMounted(() => {
       </v-card-title>
 
       <v-card-text class="pa-4">
-        <LiqInputPanel :ley="true" />
+        <LiqInputPanel :esley="true" @submit="emit('verificar')" />
 
         <v-alert
           v-if="error"

@@ -66,7 +66,7 @@ const salidasPendientes = computed(() =>
   (props.resumenSalidas || []).filter((s) => !s.disponible)
 );
 
-async function cargarPeriodoActivo() {
+async function cargarPeriodoActivo({ sincronizarContexto = false } = {}) {
   isLoading.value = true;
   try {
     const { datos, operacionOk } = await leerDatos("view/periodo", {
@@ -74,6 +74,9 @@ async function cargarPeriodoActivo() {
     });
     if (operacionOk && Array.isArray(datos) && datos.length > 0 && datos[0]?.PERIODO) {
       periodoActivo.value = getVto(datos[0].PERIODO) || getVtoActual();
+      if (sincronizarContexto && periodoActivo.value) {
+        filterStore.setPeriodoFromMMYYYY(periodoActivo.value);
+      }
     } else {
       periodoActivo.value = getVtoActual();
     }
@@ -133,14 +136,23 @@ async function ejecutarCambioPeriodo() {
     Rep: repId.value,
   };
 
+  const periodoSolicitado = nuevoPeriodo.value.trim();
+
   try {
     const { salida, errmsg, estado } = await ejecutarSP_SinEspera(SP_CAMBIO_PERIODO, payload);
     if (salida === 0) {
+      // Actualizar de inmediato el período en el contexto global de la app (filterStore)
+      filterStore.setPeriodoFromMMYYYY(periodoSolicitado);
+      periodoActivo.value = periodoSolicitado;
+      nuevoPeriodo.value = calcularMesSiguiente(periodoSolicitado);
+
       alertTipo.value = "success";
-      alertMensaje.value = `Cambio de período iniciado correctamente hacia ${nuevoPeriodo.value}.`;
-      emit("proceso-iniciado", { tipo: "cambio_periodo", payload });
-      await filterStore.setPer();
-      await cargarPeriodoActivo();
+      alertMensaje.value = `Cambio de período iniciado hacia ${periodoSolicitado}. El período activo de la aplicación se actualizó a ${periodoSolicitado}.`;
+      emit("proceso-iniciado", {
+        tipo: "cambio_periodo",
+        payload,
+        nuevoPeriodo: periodoSolicitado,
+      });
     } else if (estado === 404) {
       alertTipo.value = "warning";
       alertMensaje.value = `El endpoint ${SP_CAMBIO_PERIODO} aún no está expuesto en el servidor backend. Verificá el nombre del SP en node-apiliq.`;
@@ -292,7 +304,7 @@ defineExpose({
               color="primary"
               prepend-icon="mdi-refresh"
               :loading="isLoading"
-              @click="cargarPeriodoActivo"
+              @click="cargarPeriodoActivo({ sincronizarContexto: true })"
             >
               Releer Período
             </v-btn>

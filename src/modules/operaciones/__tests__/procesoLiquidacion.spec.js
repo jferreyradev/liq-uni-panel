@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createRouter, createMemoryHistory } from "vue-router";
+import { useFilterStore } from "@/stores/filterStore";
 
 import {
   PASOS_PROCESO_LIQ,
@@ -260,6 +261,11 @@ describe("Proceso General de Liquidación — definición, evaluador y component
 
       await wrapper.vm.ejecutarCambioPeriodo();
       await flushPromises();
+
+      const filterStore = useFilterStore();
+      expect(filterStore.month).toBe("05");
+      expect(filterStore.year).toBe(2026);
+      expect(filterStore.periodoString).toBe("Mayo - 2026");
 
       expect(mockEjecutarSP_SinEspera).toHaveBeenCalledWith(
         "sp/cambioPeriodo",

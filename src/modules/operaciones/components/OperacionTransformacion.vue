@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, watch, onMounted } from "vue";
 import { tipoLiq } from "@/utils/tipos";
 import { getVto, getFechaToAPIFromMMYYYY, getVtoActual } from "@/utils/formatos";
 import { rules } from "@/utils/reglasValidacion";
@@ -47,6 +47,15 @@ async function obtieneVtoActual() {
 onMounted(async () => {
   periodo.value = await obtieneVtoActual();
 });
+
+watch(
+  () => [filterStore.month, filterStore.year],
+  ([m, y]) => {
+    if (m && y) {
+      periodo.value = `${String(Number(m)).padStart(2, "0")}/${y}`;
+    }
+  }
+);
 
 async function solicitarConfirmacion() {
   if (form.value) {

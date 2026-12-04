@@ -105,6 +105,17 @@ export const useFilterStore = defineStore('filter', {
       await this.setConfig()
       await this.setPer()
     },
+    setPeriodoFromMMYYYY(mmyyyy) {
+      const clean = String(mmyyyy || '').trim()
+      const parts = clean.split('/')
+      if (parts.length < 2) return false
+      const m = parts.length === 3 ? Number(parts[1]) : Number(parts[0])
+      const y = parts.length === 3 ? Number(parts[2]) : Number(parts[1])
+      if (!m || m < 1 || m > 12 || !y || y < 1900) return false
+      this.month = String(m).padStart(2, '0')
+      this.year = y
+      return true
+    },
     async setPer() {
       try {
         let res = await leerDatos('view/periodo', { query: { Activo: 1 } })

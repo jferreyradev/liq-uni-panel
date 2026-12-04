@@ -1,14 +1,16 @@
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, watch, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { getVto, getFechaToAPIFromMMYYYY, getVtoActual } from "@/utils/formatos";
 import { rules } from "@/utils/reglasValidacion";
 import { leerDatos, ejecutarSP_SinEspera } from "@/shared/services/apiService";
+import { useFilterStore } from "@/stores/filterStore";
 import { ConfirmacionDialog } from "@/shared/components";
 import { useDDJJStatus } from "@/composables/useDDJJStatus";
 
 const emit = defineEmits(["proceso-iniciado"]);
 const router = useRouter();
+const filterStore = useFilterStore();
 
 const form = ref(null);
 const formValido = ref(false);
@@ -39,6 +41,15 @@ async function obtieneVtoActual() {
 onMounted(async () => {
   periodo.value = await obtieneVtoActual();
 });
+
+watch(
+  () => [filterStore.month, filterStore.year],
+  ([m, y]) => {
+    if (m && y) {
+      periodo.value = `${String(Number(m)).padStart(2, "0")}/${y}`;
+    }
+  }
+);
 
 async function solicitarConfirmacion() {
   const { valid } = await form.value.validate();
