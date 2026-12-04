@@ -146,8 +146,10 @@ function onProcesoIniciado(evento) {
         <v-window-item value="periodo">
           <OperacionCambioPeriodo
             :procesos-en-curso="proceso.procesosEnCurso.value"
+            :procesos-en-curso-detalle="proceso.procesosEnCursoDetalle.value"
             :resumen-salidas="proceso.resumenSalidas.value"
             @proceso-iniciado="onProcesoIniciado"
+            @ir-a-monitor="irATab('monitor')"
           />
         </v-window-item>
 

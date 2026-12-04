@@ -37,6 +37,7 @@ export function useProcesoLiquidacion() {
     periodoActivoOracle: "",
     coincidePeriodoActivo: false,
     procesosEnCurso: 0,
+    procesosEnCursoDetalle: [],
   });
 
   let controllerActivo = null;
@@ -120,6 +121,7 @@ export function useProcesoLiquidacion() {
     periodoActivoOracle: computed(() => resultado.value.periodoActivoOracle),
     coincidePeriodoActivo: computed(() => resultado.value.coincidePeriodoActivo),
     procesosEnCurso: computed(() => resultado.value.procesosEnCurso),
+    procesosEnCursoDetalle: computed(() => resultado.value.procesosEnCursoDetalle || []),
     verificarProceso,
     ejecutarValidacionesDelCiclo,
     obtenerEstadoPaso,

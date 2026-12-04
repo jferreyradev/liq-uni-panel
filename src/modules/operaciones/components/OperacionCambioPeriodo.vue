@@ -17,13 +17,17 @@ const props = defineProps({
     type: Number,
     default: 0,
   },
+  procesosEnCursoDetalle: {
+    type: Array,
+    default: () => [],
+  },
   resumenSalidas: {
     type: Array,
     default: () => [],
   },
 });
 
-const emit = defineEmits(["proceso-iniciado"]);
+const emit = defineEmits(["proceso-iniciado", "ir-a-monitor"]);
 
 const filterStore = useFilterStore();
 const repId = computed(() => Number(filterStore.serverIdRep || filterStore.serverConfig?.IDREP) || 0);
@@ -191,14 +195,33 @@ defineExpose({
       <!-- Precondiciones del período saliente -->
       <v-alert
         v-if="procesosEnCurso > 0"
-        type="error"
+        type="warning"
         variant="tonal"
         density="compact"
-        icon="mdi-alert-octagon"
+        icon="mdi-alert-outline"
         class="mb-3 text-caption"
       >
-        <strong>Atención:</strong> Hay {{ procesosEnCurso }} proceso(s) aún en ejecución en el Monitor (<code>view/logProcesos</code>).
-        Esperá a que finalicen antes de cambiar de período.
+        <div class="d-flex align-center justify-space-between flex-wrap ga-2">
+          <div>
+            <strong>Aviso del Monitor:</strong> Se detectaron {{ procesosEnCurso }} proceso(s) recientes sin finalizar en <code>view/logProcesos</code>.
+            Verificá en el Monitor que no sigan activos antes de cambiar de período (si quedaron colgados podés continuar igual):
+            <ul v-if="procesosEnCursoDetalle.length > 0" class="ps-4 mb-0 mt-1">
+              <li v-for="p in procesosEnCursoDetalle" :key="`${p.id}-${p.procedimiento}`">
+                <strong>#{{ p.id || "—" }}</strong> · <code>{{ p.procedimiento }}</code>
+                <span v-if="p.inicio"> (inicio: {{ p.inicio }})</span>
+              </li>
+            </ul>
+          </div>
+          <v-btn
+            size="x-small"
+            color="warning"
+            variant="flat"
+            prepend-icon="mdi-history"
+            @click="emit('ir-a-monitor')"
+          >
+            Ver en Monitor
+          </v-btn>
+        </div>
       </v-alert>
 
       <v-alert
@@ -278,7 +301,7 @@ defineExpose({
               color="indigo"
               prepend-icon="mdi-calendar-sync"
               :loading="isRunning"
-              :disabled="isRunning || isLoading || procesosEnCurso > 0"
+              :disabled="isRunning || isLoading"
               @click="solicitarConfirmacion"
             >
               Ejecutar Cambio de Período

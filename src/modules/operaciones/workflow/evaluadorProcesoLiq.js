@@ -43,6 +43,56 @@ export function clasificarEstadoLog(estadoRaw) {
   return "desconocido";
 }
 
+const VENTANA_PROCESO_ACTIVO_MS = 2 * 60 * 60 * 1000; // 2 horas
+
+export function parsearFechaLog(valor) {
+  if (!valor) return null;
+  if (valor instanceof Date && !Number.isNaN(valor.getTime())) return valor.getTime();
+  const s = String(valor).trim();
+  if (!s) return null;
+
+  // Formato DD/MM/YYYY [HH:mm[:ss]]
+  const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
+  if (dmy) {
+    const dt = new Date(
+      Number(dmy[3]),
+      Number(dmy[2]) - 1,
+      Number(dmy[1]),
+      Number(dmy[4] || 0),
+      Number(dmy[5] || 0),
+      Number(dmy[6] || 0)
+    );
+    return Number.isNaN(dt.getTime()) ? null : dt.getTime();
+  }
+
+  // Formato ISO (YYYY-MM-DD...)
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+    const ts = Date.parse(s);
+    return Number.isNaN(ts) ? null : ts;
+  }
+
+  return null;
+}
+
+/**
+ * Determina si una fila de `view/logProcesos` corresponde a un proceso realmente activo
+ * (descarta filas que ya tienen FIN o registros históricos colgados de más de 2 horas).
+ */
+export function esProcesoRealmenteEnCurso(row, ahoraMs = Date.now()) {
+  if (!row || clasificarEstadoLog(row?.ESTADO ?? row?.Estado) !== "en_ejecucion") {
+    return false;
+  }
+  const fin = String(row?.FIN ?? row?.Fin ?? "").trim();
+  if (fin && fin !== "-" && fin.toLowerCase() !== "null") {
+    return false;
+  }
+  const inicioMs = parsearFechaLog(row?.INICIO ?? row?.Inicio);
+  if (inicioMs !== null && ahoraMs - inicioMs > VENTANA_PROCESO_ACTIVO_MS) {
+    return false;
+  }
+  return true;
+}
+
 function extraerLista(settledResult) {
   if (!settledResult || settledResult.status !== "fulfilled") return [];
   const res = settledResult.value;
@@ -117,7 +167,14 @@ export async function recolectarEvidenciaPeriodo(contexto, { signal, incluirVali
   const hojasAnuladas = hojas.filter((h) => Number(h?.ESTADOHOJAID ?? h?.EstadoHojaId) === 6);
 
   const logs = extraerLista(resLogs);
-  const procesosEnCurso = logs.filter((l) => clasificarEstadoLog(l?.ESTADO ?? l?.Estado) === "en_ejecucion");
+  const procesosEnCursoLista = logs
+    .filter((l) => esProcesoRealmenteEnCurso(l))
+    .map((l) => ({
+      id: l?.ID ?? l?.Id ?? "",
+      procedimiento: l?.PROCEDIMIENTO ?? l?.Procedimiento ?? "Proceso",
+      inicio: l?.INICIO ?? l?.Inicio ?? "",
+      estado: l?.ESTADO ?? l?.Estado ?? "EN CURSO",
+    }));
 
   const liqs = extraerLista(resLiq);
   const boletas = extraerLista(resBoletas);
@@ -181,7 +238,8 @@ export async function recolectarEvidenciaPeriodo(contexto, { signal, incluirVali
       anuladas: hojasAnuladas.length,
     },
     logs,
-    procesosEnCurso: procesosEnCurso.length,
+    procesosEnCurso: procesosEnCursoLista.length,
+    procesosEnCursoDetalle: procesosEnCursoLista,
     liquidacion: {
       existe: liqs.length > 0,
       cantidad: liqs.length,
@@ -224,7 +282,11 @@ export function evaluarEstadoProceso(evidencia, definicion = PASOS_PROCESO_LIQ) 
     const ultimoLog = paso.patronLog
       ? buscarUltimoProcesoEnLog(logs, paso.patronLog, periodoSel)
       : null;
-    const estadoLog = ultimoLog ? clasificarEstadoLog(ultimoLog?.ESTADO ?? ultimoLog?.Estado) : null;
+    const rawEstadoLog = ultimoLog ? clasificarEstadoLog(ultimoLog?.ESTADO ?? ultimoLog?.Estado) : null;
+    const estadoLog =
+      rawEstadoLog === "en_ejecucion" && !esProcesoRealmenteEnCurso(ultimoLog)
+        ? "desconocido"
+        : rawEstadoLog;
 
     // 1. Evaluar precondiciones sobre los pasos previos ya resueltos
     const precondicionesEvaluadas = (paso.dependeDe || []).map((dep) => {
@@ -533,5 +595,6 @@ export function evaluarEstadoProceso(evidencia, definicion = PASOS_PROCESO_LIQ) 
     periodoActivoOracle: evidencia.periodoActivoOracle || "",
     coincidePeriodoActivo: Boolean(evidencia.coincidePeriodoActivo),
     procesosEnCurso: evidencia.procesosEnCurso || 0,
+    procesosEnCursoDetalle: evidencia.procesosEnCursoDetalle || [],
   };
 }

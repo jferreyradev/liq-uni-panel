@@ -12,6 +12,7 @@ import {
 import {
   evaluarEstadoProceso,
   recolectarEvidenciaPeriodo,
+  esProcesoRealmenteEnCurso,
 } from "../workflow/evaluadorProcesoLiq.js";
 import OperacionCambioPeriodo from "../components/OperacionCambioPeriodo.vue";
 import GuiaProcesoLiquidacion from "../components/GuiaProcesoLiquidacion.vue";
@@ -215,12 +216,47 @@ describe("Proceso General de Liquidación — definición, evaluador y component
   });
 
   describe("OperacionCambioPeriodo", () => {
+    it("descarta procesos viejos (>2h) o con FIN en esProcesoRealmenteEnCurso", () => {
+      const ahora = new Date(2026, 3, 10, 12, 0, 0).getTime();
+      expect(
+        esProcesoRealmenteEnCurso(
+          { ESTADO: "EN EJECUCION", INICIO: "10/04/2026 11:30:00", FIN: "" },
+          ahora
+        )
+      ).toBe(true);
+      expect(
+        esProcesoRealmenteEnCurso(
+          { ESTADO: "EN EJECUCION", INICIO: "10/04/2026 11:30:00", FIN: "10/04/2026 11:32:00" },
+          ahora
+        )
+      ).toBe(false);
+      expect(
+        esProcesoRealmenteEnCurso(
+          { ESTADO: "EN EJECUCION", INICIO: "01/03/2026 10:00:00", FIN: "" },
+          ahora
+        )
+      ).toBe(false);
+    });
+
     it("lee el período activo, sugiere el mes siguiente e invoca sp/cambioPeriodo al confirmar", async () => {
-      const wrapper = mount(OperacionCambioPeriodo);
+      const wrapper = mount(OperacionCambioPeriodo, {
+        props: {
+          procesosEnCurso: 2,
+          procesosEnCursoDetalle: [
+            { id: 12, procedimiento: "sp/liq", inicio: "10/04/2026 11:50:00", estado: "EN CURSO" },
+          ],
+        },
+      });
       await flushPromises();
 
       expect(wrapper.vm.periodoActivo).toBe("04/2026");
       expect(wrapper.vm.nuevoPeriodo).toBe("05/2026");
+
+      // Aun con aviso de procesos en curso, el botón NO queda bloqueado
+      const btnEjecutar = wrapper
+        .findAll("button")
+        .find((b) => b.text().includes("Ejecutar Cambio de Período"));
+      expect(btnEjecutar.attributes("disabled")).toBeUndefined();
 
       await wrapper.vm.ejecutarCambioPeriodo();
       await flushPromises();
