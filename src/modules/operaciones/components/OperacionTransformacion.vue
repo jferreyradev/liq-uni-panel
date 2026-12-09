@@ -21,9 +21,11 @@ const form = ref(null);
 const formValido = ref(false);
 const isRunning = ref(false);
 
-const tipoLiqSelected = ref(tipoLiq[0]);
+const tipoLiqSelected = ref(
+  tipoLiq.find((t) => Number(t.value) === Number(filterStore.tipoliq)) || tipoLiq[0]
+);
 const periodo = ref("");
-const adicional = ref(0);
+const adicional = ref(Number(filterStore.nroadi) || 0);
 
 const mostrarConfirmacion = ref(false);
 const alertMensaje = ref("");
@@ -48,14 +50,35 @@ onMounted(async () => {
   periodo.value = await obtieneVtoActual();
 });
 
+watch(periodo, (val) => {
+  const match = /^(\d{2})\/(\d{4})$/.exec(String(val || "").trim());
+  if (match) {
+    filterStore.month = match[1];
+    filterStore.year = Number(match[2]);
+  }
+});
+
 watch(
   () => [filterStore.month, filterStore.year],
   ([m, y]) => {
     if (m && y) {
-      periodo.value = `${String(Number(m)).padStart(2, "0")}/${y}`;
+      const next = `${String(Number(m)).padStart(2, "0")}/${y}`;
+      if (periodo.value !== next) {
+        periodo.value = next;
+      }
     }
   }
 );
+
+watch(tipoLiqSelected, (val) => {
+  if (val && val.value !== undefined) {
+    filterStore.tipoliq = Number(val.value);
+  }
+});
+
+watch(adicional, (val) => {
+  filterStore.nroadi = Number(val) || 0;
+});
 
 async function solicitarConfirmacion() {
   if (form.value) {
@@ -99,14 +122,19 @@ async function ejecutarTransformacion() {
   };
 
   try {
-    const { salida } = await ejecutarSP_SinEspera("sp/transform", payload);
+    const { salida, errmsg, estado } = await ejecutarSP_SinEspera("sp/transform", payload);
     if (salida === 0) {
+      filterStore.setPeriodoFromMMYYYY(periodo.value);
+      filterStore.tipoliq = tipoLiqVal;
+      filterStore.nroadi = grupoAdicionalVal;
       alertTipo.value = "success";
       alertMensaje.value = `Transformación de novedades iniciada exitosamente para el período ${periodo.value}.`;
       emit("proceso-iniciado", { tipo: "transformacion", payload });
     } else {
       alertTipo.value = "error";
-      alertMensaje.value = "No se pudo iniciar el proceso de transformación en el servidor.";
+      alertMensaje.value =
+        errmsg ||
+        `No se pudo iniciar el proceso de transformación en el servidor${estado ? ` (HTTP ${estado})` : ""}.`;
     }
   } catch (err) {
     alertTipo.value = "error";

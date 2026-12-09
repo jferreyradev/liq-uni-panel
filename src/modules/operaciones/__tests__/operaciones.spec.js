@@ -273,6 +273,27 @@ describe("Módulo de Operaciones", () => {
       );
     });
 
+    it("reporta error si fallan todas las peticiones en selección múltiple de cargos", async () => {
+      mockEjecutarSP_SinEspera.mockResolvedValue({
+        salida: 1,
+        estado: 500,
+        errmsg: "Error al liquidar cargo en Oracle",
+      });
+
+      const wrapper = mount(OperacionLiquidacion);
+      await flushPromises();
+
+      wrapper.vm.formaLiquidarSelected = { name: "Por Cargo", value: 3 };
+      wrapper.vm.agregarCargoALista({ ID: 501, ORDEN: 63, PERSONAID: 101, PERSONAAPELLIDO: "MATIUSSI", PERSONANOMBRE: "ROSINA" });
+      wrapper.vm.agregarCargoALista({ ID: 502, ORDEN: 280, PERSONAID: 102, PERSONAAPELLIDO: "QUINTEROS", PERSONANOMBRE: "SERGIO" });
+
+      await wrapper.vm.ejecutarLiquidacion();
+      await flushPromises();
+
+      expect(wrapper.emitted("proceso-iniciado")).toBeFalsy();
+      expect(wrapper.text()).toContain("Error al liquidar cargo en Oracle");
+    });
+
     it("acota la búsqueda de cargos y personas al TipoLiquidacionId activo", async () => {
       const wrapper = mount(OperacionLiquidacion);
       await flushPromises();
@@ -312,7 +333,10 @@ describe("Módulo de Operaciones", () => {
   });
 
   describe("OperacionBoletas", () => {
-    it("invoca sp/generaResumenLiq al confirmar publicación", async () => {
+    it("invoca sp/generaResumenLiq con GrupoRep=1 y Rep=0 y sincroniza filterStore al confirmar publicación", async () => {
+      const filterStore = useFilterStore();
+      filterStore.serverConfig = { IDREP: 470, DESCRIPCION: "Municipalidad de Concepción" };
+
       const router = createRouter({
         history: createMemoryHistory(),
         routes: [{ path: "/boletas", component: { template: "<div>Boletas</div>" } }],
@@ -332,9 +356,38 @@ describe("Módulo de Operaciones", () => {
         expect.objectContaining({
           Idliq: 0,
           TipoLiquidacionId: 1,
+          GrupoAdicionalId: 0,
+          GrupoRep: 1,
+          Rep: 0,
         })
       );
       expect(wrapper.emitted("proceso-iniciado")).toBeTruthy();
+      expect(filterStore.tipoliq).toBe(1);
+      expect(filterStore.nroadi).toBe(0);
+    });
+
+    it("muestra el mensaje de error real del servidor si sp/generaResumenLiq falla", async () => {
+      mockEjecutarSP_SinEspera.mockResolvedValueOnce({
+        salida: 1,
+        estado: 500,
+        errmsg: "ORA-20001: Error en generaResumenLiq",
+      });
+
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: "/boletas", component: { template: "<div>Boletas</div>" } }],
+      });
+
+      const wrapper = mount(OperacionBoletas, {
+        global: { plugins: [router] },
+      });
+      await flushPromises();
+
+      await wrapper.vm.ejecutarPublicacion();
+      await flushPromises();
+
+      expect(wrapper.emitted("proceso-iniciado")).toBeFalsy();
+      expect(wrapper.text()).toContain("ORA-20001: Error en generaResumenLiq");
     });
   });
 

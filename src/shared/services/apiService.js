@@ -507,10 +507,74 @@ export async function ejecutarSP(url = "", data = {}, metodo = "POST", options =
 
 export const ejecutaSP = ejecutarSP;
 
+function evaluarRespuestaSP(res) {
+  if (!res) {
+    return { ok: false, estado: 999, errmsg: "Sin respuesta del servidor", datos: null };
+  }
+  if (!res.operacionOk) {
+    return {
+      ok: false,
+      estado: res.estado || 500,
+      errmsg: res.errmsg || `Error al ejecutar el proceso (HTTP ${res.estado || 500})`,
+      datos: res.datos ?? null,
+    };
+  }
+
+  let payload = res.datos && res.datos.out ? res.datos.out : res.datos;
+  if (Array.isArray(payload)) {
+    payload = payload[0] || {};
+  }
+  if (payload && typeof payload === "object") {
+    const rawErr =
+      payload.vError ??
+      payload.VERROR ??
+      payload.valorError ??
+      payload.ValorError ??
+      payload.VALORERROR ??
+      payload.error ??
+      payload.ERROR;
+    const valorError = normalizeErrorCode(rawErr);
+    if (valorError !== 0) {
+      const msg =
+        payload.vErrorMsg ||
+        payload.VERRORMSG ||
+        payload.vErrorMsj ||
+        payload.VERRORMSJ ||
+        payload.errorMsg ||
+        payload.ErrorMsg ||
+        payload.vMensaje ||
+        payload.VMENSAJE ||
+        payload.mensaje ||
+        payload.MENSAJE ||
+        payload.message ||
+        payload.MESSAGE ||
+        (typeof payload.error === "string" &&
+        payload.error.trim() !== "0" &&
+        payload.error.toLowerCase() !== "ok"
+          ? payload.error
+          : "") ||
+        `Error de negocio en el servidor (código ${valorError})`;
+      return {
+        ok: false,
+        estado: res.estado || 500,
+        errmsg: String(msg),
+        datos: res.datos ?? null,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    estado: res.estado || 200,
+    errmsg: "",
+    datos: res.datos ?? null,
+  };
+}
+
 /**
- * Dispara un SP sin esperar el resultado (fire & forget).
- * Se mantiene la semántica "SinEspera" del contrato original, pero se engancha
- * el catch de la promesa para evitar rejections no controlados.
+ * Dispara un SP sin esperar que termine un batch largo, pero aguarda una ventana breve
+ * (por defecto 1500 ms) para detectar errores inmediatos (4xx/5xx, red o fallo rápido en Oracle)
+ * y siempre registra en consola cualquier error asincrónico posterior.
  */
 export async function ejecutarSP_SinEspera(
   url = "",
@@ -519,6 +583,9 @@ export async function ejecutarSP_SinEspera(
   options = {},
 ) {
   let salida = 0;
+  let estado = 0;
+  let errmsg = "";
+  let datos = null;
   let response = null;
 
   try {
@@ -533,14 +600,53 @@ export async function ejecutarSP_SinEspera(
 
     response = promise;
 
-    promise.catch((error) => {
-      console.error("Error en ejecutarSP_SinEspera:", error);
-    });
+    promise
+      .then((res) => {
+        const evalRes = evaluarRespuestaSP(res);
+        if (!evalRes.ok) {
+          console.error(`[ejecutarSP_SinEspera] Error en ${url}:`, {
+            estado: evalRes.estado,
+            errmsg: evalRes.errmsg,
+            datos: evalRes.datos,
+          });
+        }
+      })
+      .catch((error) => {
+        console.error(`[ejecutarSP_SinEspera] Excepción en ${url}:`, error);
+      });
+
+    const initialWaitMs = options.initialWaitMs ?? 1500;
+    if (initialWaitMs > 0) {
+      const PENDING = Symbol("pending");
+      let timerId = null;
+      const raceResult = await Promise.race([
+        promise.catch((err) => ({
+          operacionOk: false,
+          estado: 999,
+          errmsg: err?.message || "Error en la Red",
+          datos: null,
+        })),
+        new Promise((resolve) => {
+          timerId = setTimeout(() => resolve(PENDING), initialWaitMs);
+        }),
+      ]);
+      if (timerId) clearTimeout(timerId);
+
+      if (raceResult !== PENDING) {
+        const evalRes = evaluarRespuestaSP(raceResult);
+        estado = evalRes.estado;
+        errmsg = evalRes.errmsg;
+        datos = evalRes.datos;
+        salida = evalRes.ok ? 0 : 1;
+      }
+    }
   } catch (error) {
     salida = 1;
+    estado = 999;
+    errmsg = error?.message || "Error al iniciar el procedimiento en el servidor.";
   }
 
-  return { response, salida };
+  return { response, salida, estado, errmsg, datos };
 }
 
 export async function ejecutarSPStream(

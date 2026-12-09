@@ -143,6 +143,27 @@ describe("Proceso General de Liquidación — definición, evaluador y component
       expect(porId.transformacion.estado).toBe("con_advertencias");
     });
 
+    it("no bloquea boletas ni pasos posteriores si liquidación ya existe pero arrastra advertencias recomendadas", () => {
+      const res = evaluarEstadoProceso(
+        evidenciaBase({
+          hojas: { total: 2, abiertas: 1, cerradas: 1, anuladas: 0 },
+          logs: [],
+          liquidacion: { existe: true, cantidad: 180 },
+        })
+      );
+      const porId = Object.fromEntries(res.pasos.map((p) => [p.id, p]));
+
+      expect(porId.liquidacion.completado).toBe(true);
+      expect(porId.liquidacion.estado).toBe("con_advertencias");
+
+      expect(porId.boletas.bloqueos).toHaveLength(0);
+      expect(porId.boletas.estado).not.toBe("bloqueado");
+      expect(porId.acreditaciones.bloqueos).toHaveLength(0);
+      expect(porId.acreditaciones.estado).not.toBe("bloqueado");
+      expect(porId.ddjj_previsional.bloqueos).toHaveLength(0);
+      expect(porId.validacion_post_liq.bloqueos).toHaveLength(0);
+    });
+
     it("mantiene IPSST bloqueado sin DDJJ y lo habilita cuando existe DDJJ Previsional", () => {
       const sinDdjj = evaluarEstadoProceso(
         evidenciaBase({

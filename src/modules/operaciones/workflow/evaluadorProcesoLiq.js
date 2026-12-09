@@ -289,9 +289,11 @@ export function evaluarEstadoProceso(evidencia, definicion = PASOS_PROCESO_LIQ) 
         : rawEstadoLog;
 
     // 1. Evaluar precondiciones sobre los pasos previos ya resueltos
+    // Se valida por `completado` (evidencia real del paso previo) y no por `estado === "completado"`,
+    // para evitar que advertencias recomendadas de pasos anteriores bloqueen en cascada a los siguientes.
     const precondicionesEvaluadas = (paso.dependeDe || []).map((dep) => {
       const previo = estadoPorId.get(dep.pasoId);
-      const cumplido = previo?.estado === "completado";
+      const cumplido = Boolean(previo?.completado);
       return {
         pasoId: dep.pasoId,
         pasoOrden: previo?.orden ?? null,

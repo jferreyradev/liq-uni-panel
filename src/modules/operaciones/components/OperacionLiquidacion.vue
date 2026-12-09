@@ -30,9 +30,11 @@ const formasLiquidar = [
 ];
 const formaLiquidarSelected = ref(formasLiquidar[0]);
 
-const tipoLiqSelected = ref(tipoLiq[0]);
+const tipoLiqSelected = ref(
+  tipoLiq.find((t) => Number(t.value) === Number(filterStore.tipoliq)) || tipoLiq[0]
+);
 const periodo = ref("");
-const adicional = ref(0);
+const adicional = ref(Number(filterStore.nroadi) || 0);
 
 // Bandeja de selección múltiple (personas o cargos)
 const itemsSeleccionados = ref([]);
@@ -83,14 +85,35 @@ onMounted(async () => {
   periodo.value = await obtieneVtoActual();
 });
 
+watch(periodo, (val) => {
+  const match = /^(\d{2})\/(\d{4})$/.exec(String(val || "").trim());
+  if (match) {
+    filterStore.month = match[1];
+    filterStore.year = Number(match[2]);
+  }
+});
+
 watch(
   () => [filterStore.month, filterStore.year],
   ([m, y]) => {
     if (m && y) {
-      periodo.value = `${String(Number(m)).padStart(2, "0")}/${y}`;
+      const next = `${String(Number(m)).padStart(2, "0")}/${y}`;
+      if (periodo.value !== next) {
+        periodo.value = next;
+      }
     }
   }
 );
+
+watch(tipoLiqSelected, (val) => {
+  if (val && val.value !== undefined) {
+    filterStore.tipoliq = Number(val.value);
+  }
+});
+
+watch(adicional, (val) => {
+  filterStore.nroadi = Number(val) || 0;
+});
 
 // Métodos para bandeja de selección múltiple
 function agregarPersonaALista(p) {
@@ -454,14 +477,19 @@ async function ejecutarLiquidacion() {
         TipoLiq: tipoLiqVal,
         GrupoAdicional: grupoAdicionalVal,
       };
-      const { salida } = await ejecutarSP_SinEspera("sp/liq", payload);
+      const { salida, errmsg, estado } = await ejecutarSP_SinEspera("sp/liq", payload);
       if (salida === 0) {
+        filterStore.setPeriodoFromMMYYYY(periodo.value);
+        filterStore.tipoliq = tipoLiqVal;
+        filterStore.nroadi = grupoAdicionalVal;
         alertTipo.value = "success";
         alertMensaje.value = `Liquidación masiva enviada a procesar para el período ${periodo.value}.`;
         emit("proceso-iniciado", { tipo: "liquidacion", payload });
       } else {
         alertTipo.value = "error";
-        alertMensaje.value = "No se pudo iniciar el proceso de liquidación en el servidor.";
+        alertMensaje.value =
+          errmsg ||
+          `No se pudo iniciar el proceso de liquidación en el servidor${estado ? ` (HTTP ${estado})` : ""}.`;
       }
     }
     // 2. MODO POR PERSONA
@@ -469,6 +497,8 @@ async function ejecutarLiquidacion() {
       if (itemsSeleccionados.value.length > 0) {
         const total = itemsSeleccionados.value.length;
         let procesados = 0;
+        let errores = 0;
+        let ultimoError = "";
         for (let i = 0; i < total; i++) {
           const item = itemsSeleccionados.value[i];
           progresoMensaje.value = `Liquidando persona ${i + 1} de ${total}: ${item.nombre}...`;
@@ -481,12 +511,30 @@ async function ejecutarLiquidacion() {
             TipoLiq: tipoLiqVal,
             GrupoAdicional: grupoAdicionalVal,
           };
-          await ejecutarSP_SinEspera("sp/liq", payload);
-          procesados++;
+          const { salida, errmsg } = await ejecutarSP_SinEspera("sp/liq", payload);
+          if (salida === 0) {
+            procesados++;
+          } else {
+            errores++;
+            ultimoError = errmsg || ultimoError;
+          }
         }
-        alertTipo.value = "success";
-        alertMensaje.value = `Se enviaron a procesar ${procesados} personas seleccionadas para el período ${periodo.value}.`;
-        emit("proceso-iniciado", { tipo: "liquidacion", total: procesados });
+        if (errores === 0) {
+          filterStore.setPeriodoFromMMYYYY(periodo.value);
+          filterStore.tipoliq = tipoLiqVal;
+          filterStore.nroadi = grupoAdicionalVal;
+          alertTipo.value = "success";
+          alertMensaje.value = `Se enviaron a procesar ${procesados} personas seleccionadas para el período ${periodo.value}.`;
+          emit("proceso-iniciado", { tipo: "liquidacion", total: procesados });
+        } else if (procesados > 0) {
+          alertTipo.value = "warning";
+          alertMensaje.value = `Se enviaron ${procesados} de ${total} personas (${errores} con error${ultimoError ? `: ${ultimoError}` : ""}).`;
+          emit("proceso-iniciado", { tipo: "liquidacion", total: procesados });
+        } else {
+          alertTipo.value = "error";
+          alertMensaje.value =
+            ultimoError || "No se pudo iniciar la liquidación para las personas seleccionadas.";
+        }
       } else {
         const payload = {
           Periodo: fechaPeriodo,
@@ -497,14 +545,19 @@ async function ejecutarLiquidacion() {
           TipoLiq: tipoLiqVal,
           GrupoAdicional: grupoAdicionalVal,
         };
-        const { salida } = await ejecutarSP_SinEspera("sp/liq", payload);
+        const { salida, errmsg, estado } = await ejecutarSP_SinEspera("sp/liq", payload);
         if (salida === 0) {
+          filterStore.setPeriodoFromMMYYYY(periodo.value);
+          filterStore.tipoliq = tipoLiqVal;
+          filterStore.nroadi = grupoAdicionalVal;
           alertTipo.value = "success";
           alertMensaje.value = `Liquidación por persona enviada para ${apeynom.value} (Período: ${periodo.value}).`;
           emit("proceso-iniciado", { tipo: "liquidacion", payload });
         } else {
           alertTipo.value = "error";
-          alertMensaje.value = "No se pudo iniciar el proceso de liquidación en el servidor.";
+          alertMensaje.value =
+            errmsg ||
+            `No se pudo iniciar el proceso de liquidación en el servidor${estado ? ` (HTTP ${estado})` : ""}.`;
         }
       }
     }
@@ -513,6 +566,8 @@ async function ejecutarLiquidacion() {
       if (itemsSeleccionados.value.length > 0) {
         const total = itemsSeleccionados.value.length;
         let procesados = 0;
+        let errores = 0;
+        let ultimoError = "";
         for (let i = 0; i < total; i++) {
           const item = itemsSeleccionados.value[i];
           progresoMensaje.value = `Liquidando cargo ${i + 1} de ${total} (Orden ${item.orden || item.id}): ${item.nombre}...`;
@@ -525,12 +580,30 @@ async function ejecutarLiquidacion() {
             TipoLiq: tipoLiqVal,
             GrupoAdicional: grupoAdicionalVal,
           };
-          await ejecutarSP_SinEspera("sp/liq", payload);
-          procesados++;
+          const { salida, errmsg } = await ejecutarSP_SinEspera("sp/liq", payload);
+          if (salida === 0) {
+            procesados++;
+          } else {
+            errores++;
+            ultimoError = errmsg || ultimoError;
+          }
         }
-        alertTipo.value = "success";
-        alertMensaje.value = `Se enviaron a procesar ${procesados} cargos seleccionados para el período ${periodo.value}.`;
-        emit("proceso-iniciado", { tipo: "liquidacion", total: procesados });
+        if (errores === 0) {
+          filterStore.setPeriodoFromMMYYYY(periodo.value);
+          filterStore.tipoliq = tipoLiqVal;
+          filterStore.nroadi = grupoAdicionalVal;
+          alertTipo.value = "success";
+          alertMensaje.value = `Se enviaron a procesar ${procesados} cargos seleccionados para el período ${periodo.value}.`;
+          emit("proceso-iniciado", { tipo: "liquidacion", total: procesados });
+        } else if (procesados > 0) {
+          alertTipo.value = "warning";
+          alertMensaje.value = `Se enviaron ${procesados} de ${total} cargos (${errores} con error${ultimoError ? `: ${ultimoError}` : ""}).`;
+          emit("proceso-iniciado", { tipo: "liquidacion", total: procesados });
+        } else {
+          alertTipo.value = "error";
+          alertMensaje.value =
+            ultimoError || "No se pudo iniciar la liquidación para los cargos seleccionados.";
+        }
       } else {
         let finalCargoId = Number(cargoId.value) || 0;
         let finalPersonaId = personaId.value || 0;
@@ -565,14 +638,19 @@ async function ejecutarLiquidacion() {
           TipoLiq: tipoLiqVal,
           GrupoAdicional: grupoAdicionalVal,
         };
-        const { salida } = await ejecutarSP_SinEspera("sp/liq", payload);
+        const { salida, errmsg, estado } = await ejecutarSP_SinEspera("sp/liq", payload);
         if (salida === 0) {
+          filterStore.setPeriodoFromMMYYYY(periodo.value);
+          filterStore.tipoliq = tipoLiqVal;
+          filterStore.nroadi = grupoAdicionalVal;
           alertTipo.value = "success";
           alertMensaje.value = `Liquidación del Cargo (ID #${finalCargoId}) enviada a procesar (Período: ${periodo.value}).`;
           emit("proceso-iniciado", { tipo: "liquidacion", payload });
         } else {
           alertTipo.value = "error";
-          alertMensaje.value = "No se pudo iniciar el proceso de liquidación en el servidor.";
+          alertMensaje.value =
+            errmsg ||
+            `No se pudo iniciar el proceso de liquidación en el servidor${estado ? ` (HTTP ${estado})` : ""}.`;
         }
       }
     }

@@ -42,7 +42,7 @@ async function leerListaRegs() {
   lecturaListaRegs.value = operacionOk;
   isPending.value = false;
 
-  if (data.value !== null) {
+  if (Array.isArray(data.value) && data.value.length > 0) {
     registroDJ.value = data.value[0];
   } else {
     registroDJ.value = null;
@@ -54,36 +54,40 @@ async function procesaDDJJ() {
   let url = "sp/djPrevCargaResumen";
 
   const item = { PeriodoDDJJ: getFechaToAPIFromMMYYYY(props.periodo) };
-  console.log(item);
-  let resultado = { valorError: 0, valorSalida: 0 };
-  resultado = await ejecutarSP(url, item);
-  console.log(resultado);
-  if (resultado.valorSalida != 0) {
-    mostrarAlert.value = true;
-    alertMensaje.value =
-      "No se pudo generar el resumen. No se actualizaron los datos";
-    alertTipo.value = "error";
-    isPending.value = false;
-    return;
-  }
-  url = "sp/djPrevCargaDDJJ";
-  resultado = await ejecutarSP(url, item);
-  console.log(resultado);
-  if (resultado.valorSalida != 0) {
-    mostrarAlert.value = true;
-    alertMensaje.value =
-      "No se pudo generar la DDJJ. No se actualizaron los datos";
-    alertTipo.value = "error";
-    isPending.value = false;
-    return;
-  }
 
-  await leerListaRegs();
-  mostrarAlert.value = true;
-  alertMensaje.value = "Se actualizaron los datos de DDJJ";
-  alertTipo.value = "success";
+  try {
+    let resultado = await ejecutarSP(url, item);
+    if (!resultado.operacionOk || resultado.valorError !== 0 || resultado.valorSalida != 0) {
+      mostrarAlert.value = true;
+      alertMensaje.value =
+        resultado.errorMsg ||
+        resultado.errmsg ||
+        "No se pudo generar el resumen. No se actualizaron los datos";
+      alertTipo.value = "error";
+      return "ERROR";
+    }
 
-  return "OK";
+    url = "sp/djPrevCargaDDJJ";
+    resultado = await ejecutarSP(url, item);
+    if (!resultado.operacionOk || resultado.valorError !== 0 || resultado.valorSalida != 0) {
+      mostrarAlert.value = true;
+      alertMensaje.value =
+        resultado.errorMsg ||
+        resultado.errmsg ||
+        "No se pudo generar la DDJJ. No se actualizaron los datos";
+      alertTipo.value = "error";
+      return "ERROR";
+    }
+
+    await leerListaRegs();
+    mostrarAlert.value = true;
+    alertMensaje.value = "Se actualizaron los datos de DDJJ";
+    alertTipo.value = "success";
+
+    return "OK";
+  } finally {
+    isPending.value = false;
+  }
 }
 
 // Método para descargar el archivo
@@ -255,8 +259,8 @@ leerListaRegs();
   </v-container>
   <v-container>
     <div v-if="isPending">loading...</div>
-    <div v-else-if="!lecturaListaRegs">Sin datos para mostrar</div>
-    <div v-else-if="data">
+    <div v-else-if="!lecturaListaRegs || !registroDJ">Sin datos para mostrar</div>
+    <div v-else-if="registroDJ">
       <v-table density="compact">
         <thead>
           <tr>

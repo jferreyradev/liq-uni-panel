@@ -42,11 +42,22 @@ onMounted(async () => {
   periodo.value = await obtieneVtoActual();
 });
 
+watch(periodo, (val) => {
+  const match = /^(\d{2})\/(\d{4})$/.exec(String(val || "").trim());
+  if (match) {
+    filterStore.month = match[1];
+    filterStore.year = Number(match[2]);
+  }
+});
+
 watch(
   () => [filterStore.month, filterStore.year],
   ([m, y]) => {
     if (m && y) {
-      periodo.value = `${String(Number(m)).padStart(2, "0")}/${y}`;
+      const next = `${String(Number(m)).padStart(2, "0")}/${y}`;
+      if (periodo.value !== next) {
+        periodo.value = next;
+      }
     }
   }
 );
@@ -82,14 +93,17 @@ async function ejecutarIPSST() {
   };
 
   try {
-    const { salida } = await ejecutarSP_SinEspera("sp/archivoIPSSTddjj", payload);
+    const { salida, errmsg, estado } = await ejecutarSP_SinEspera("sp/archivoIPSSTddjj", payload);
     if (salida === 0) {
+      filterStore.setPeriodoFromMMYYYY(periodo.value);
       alertTipo.value = "success";
       alertMensaje.value = `Generación del archivo IPSST DDJJ iniciada para el período ${periodo.value}.`;
       emit("proceso-iniciado", { tipo: "ipsst", payload });
     } else {
       alertTipo.value = "error";
-      alertMensaje.value = "No se pudo iniciar la generación del archivo IPSST DDJJ en el servidor.";
+      alertMensaje.value =
+        errmsg ||
+        `No se pudo iniciar la generación del archivo IPSST DDJJ en el servidor${estado ? ` (HTTP ${estado})` : ""}.`;
     }
   } catch (err) {
     alertTipo.value = "error";

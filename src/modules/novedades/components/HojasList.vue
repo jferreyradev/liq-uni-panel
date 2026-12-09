@@ -108,19 +108,18 @@ async function CambiarEstadoHojaSP(id) {
   };
   let url = "sp/HojaUpdEstado";
 
-  const { valorError, errorMsg } = await ejecutarSP(url, item);
-  if (valorError == 0) {
+  const { operacionOk, valorError, errorMsg, errmsg } = await ejecutarSP(url, item);
+  if (operacionOk && valorError == 0) {
     await leerHojas(props.filtros.getFiltroString());
     alertMensaje.value = "Se actualizó el estado de la hoja Nº" + id;
     alertTipo.value = "success";
     mostrarAlert.value = true;
-  } else if (valorError <= 100) {
-    alertMensaje.value = errorMsg;
+  } else if (valorError <= 100 && (errorMsg || errmsg)) {
+    alertMensaje.value = errorMsg || errmsg;
     alertTipo.value = "error";
     mostrarAlert.value = true;
   } else {
-    console.log(errorMsg);
-    alertMensaje.value = "No se pudieron grabar los datos";
+    alertMensaje.value = errorMsg || errmsg || "No se pudieron grabar los datos";
     alertTipo.value = "error";
     mostrarAlert.value = true;
   }

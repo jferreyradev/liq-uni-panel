@@ -55,8 +55,8 @@ function cierraForm() {
 async function grabarSP(item) {
   let url = "sp/djPrevIncluyeLiqs";
 
-  const { valorError, valorSalida } = await ejecutarSP(url, item);
-  if (valorSalida == 0) {
+  const { operacionOk, valorError, valorSalida, errorMsg, errmsg } = await ejecutarSP(url, item);
+  if (operacionOk && valorError === 0 && valorSalida == 0) {
     await leerListaRegs();
     alertMensaje.value = "Se agregó la liquidación";
     alertTipo.value = "success";
@@ -64,7 +64,10 @@ async function grabarSP(item) {
     return "OK";
   }
 
-  return valorError;
+  alertMensaje.value = errorMsg || errmsg || "No se pudo agregar la liquidación";
+  alertTipo.value = "error";
+  mostrarAlert.value = true;
+  return valorError || -1;
 }
 
 const muestraConfirmacion = ref(false);
@@ -73,16 +76,16 @@ async function eliminar(item) {
   muestraConfirmacion.value = false;
   let url = "sp/djPrevExcluyeLiqs";
 
-  const { valorSalida } = await ejecutarSP(url, item);
+  const { operacionOk, valorError, valorSalida, errorMsg, errmsg } = await ejecutarSP(url, item);
 
-  if (valorSalida == 0) {
+  if (operacionOk && valorError === 0 && valorSalida == 0) {
     await leerListaRegs();
     alertMensaje.value = "Se excluyó la liquidación";
     alertTipo.value = "success";
     mostrarAlert.value = true;
     return true;
   } else {
-    alertMensaje.value = "No se pudo eliminar la liquidación";
+    alertMensaje.value = errorMsg || errmsg || "No se pudo eliminar la liquidación";
     alertTipo.value = "error";
     mostrarAlert.value = true;
   }

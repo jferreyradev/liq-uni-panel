@@ -23,9 +23,11 @@ const form = ref(null);
 const formValido = ref(false);
 const isRunning = ref(false);
 
-const tipoLiqSelected = ref(tipoLiq[0]);
+const tipoLiqSelected = ref(
+  tipoLiq.find((t) => Number(t.value) === Number(filterStore.tipoliq)) || tipoLiq[0]
+);
 const periodo = ref("");
-const adicional = ref(0);
+const adicional = ref(Number(filterStore.nroadi) || 0);
 
 const mostrarConfirmacion = ref(false);
 const alertMensaje = ref("");
@@ -50,18 +52,68 @@ onMounted(async () => {
   periodo.value = await obtieneVtoActual();
 });
 
+watch(periodo, (val) => {
+  const match = /^(\d{2})\/(\d{4})$/.exec(String(val || "").trim());
+  if (match) {
+    filterStore.month = match[1];
+    filterStore.year = Number(match[2]);
+  }
+});
+
 watch(
   () => [filterStore.month, filterStore.year],
   ([m, y]) => {
     if (m && y) {
-      periodo.value = `${String(Number(m)).padStart(2, "0")}/${y}`;
+      const next = `${String(Number(m)).padStart(2, "0")}/${y}`;
+      if (periodo.value !== next) {
+        periodo.value = next;
+      }
+    }
+  }
+);
+
+watch(tipoLiqSelected, (val) => {
+  if (val && val.value !== undefined) {
+    filterStore.tipoliq = Number(val.value);
+  }
+});
+
+watch(
+  () => filterStore.tipoliq,
+  (val) => {
+    const found = tipoLiq.find((t) => Number(t.value) === Number(val));
+    if (found && Number(tipoLiqSelected.value?.value) !== Number(found.value)) {
+      tipoLiqSelected.value = found;
+    }
+  }
+);
+
+watch(adicional, (val) => {
+  filterStore.nroadi = Number(val) || 0;
+});
+
+watch(
+  () => filterStore.nroadi,
+  (val) => {
+    const next = Number(val) || 0;
+    if (Number(adicional.value) !== next) {
+      adicional.value = next;
     }
   }
 );
 
 async function solicitarConfirmacion() {
-  const { valid } = await form.value.validate();
-  if (!valid) return;
+  if (form.value) {
+    const { valid } = await form.value.validate();
+    if (!valid) return;
+  }
+  const fecha = getFechaToAPIFromMMYYYY(periodo.value);
+  if (!fecha) {
+    alertTipo.value = "error";
+    alertMensaje.value = "El período ingresado no es válido (formato esperado: MM/AAAA).";
+    mostrarAlert.value = true;
+    return;
+  }
   mostrarConfirmacion.value = true;
 }
 
@@ -70,24 +122,43 @@ async function ejecutarPublicacion() {
   isRunning.value = true;
   mostrarAlert.value = false;
 
+  const fechaPeriodo = getFechaToAPIFromMMYYYY(periodo.value);
+  if (!fechaPeriodo) {
+    alertTipo.value = "error";
+    alertMensaje.value = "El formato del período no es válido. Debe ser MM/AAAA.";
+    mostrarAlert.value = true;
+    isRunning.value = false;
+    return;
+  }
+
+  const tipoLiqVal = Number(tipoLiqSelected.value?.value ?? tipoLiqSelected.value ?? 1);
+  const grupoAdicionalVal = Number(adicional.value) || 0;
+
+  // En Oracle generaResumenLiq(:Idliq, :Periodo, :TipoLiquidacionId, :GrupoAdicionalId, :GrupoRep, :Rep)
+  // GrupoRep = 1 (Municipios) y Rep = 0 (todas las reparticiones del municipio), igual que en sp/transform.
   const payload = {
     Idliq: 0,
-    Periodo: getFechaToAPIFromMMYYYY(periodo.value),
-    TipoLiquidacionId: tipoLiqSelected.value.value,
-    GrupoAdicionalId: Number(adicional.value) || 0,
-    GrupoRep: repId.value ? 0 : 1,
-    Rep: repId.value,
+    Periodo: fechaPeriodo,
+    TipoLiquidacionId: tipoLiqVal,
+    GrupoAdicionalId: grupoAdicionalVal,
+    GrupoRep: 1,
+    Rep: 0,
   };
 
   try {
-    const { salida } = await ejecutarSP_SinEspera("sp/generaResumenLiq", payload);
+    const { salida, errmsg, estado } = await ejecutarSP_SinEspera("sp/generaResumenLiq", payload);
     if (salida === 0) {
+      filterStore.setPeriodoFromMMYYYY(periodo.value);
+      filterStore.tipoliq = tipoLiqVal;
+      filterStore.nroadi = grupoAdicionalVal;
       alertTipo.value = "success";
-      alertMensaje.value = `Publicación y generación de boletas iniciada para el período ${periodo.value} (${tipoLiqSelected.value.name}).`;
+      alertMensaje.value = `Publicación y generación de boletas iniciada para el período ${periodo.value} (${tipoLiqSelected.value?.name || "Mensual"}).`;
       emit("proceso-iniciado", { tipo: "boletas", payload });
     } else {
       alertTipo.value = "error";
-      alertMensaje.value = "No se pudo iniciar la generación de boletas en el servidor.";
+      alertMensaje.value =
+        errmsg ||
+        `No se pudo iniciar la generación de boletas en el servidor${estado ? ` (HTTP ${estado})` : ""}.`;
     }
   } catch (err) {
     alertTipo.value = "error";

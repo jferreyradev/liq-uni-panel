@@ -125,14 +125,16 @@ async function ejecutarAcreditacion() {
   };
 
   try {
-    const { salida } = await ejecutarSP_SinEspera("sp/generaArchivoAcred", payload);
+    const { salida, errmsg, estado } = await ejecutarSP_SinEspera("sp/generaArchivoAcred", payload);
     if (salida === 0) {
       alertTipo.value = "success";
       alertMensaje.value = `Generación de archivo de acreditación bancaria iniciada para el período ${periodo.value} (${tipoLiqSelected.value.name}, Ley: ${esLey.value}).`;
       emit("proceso-iniciado", { tipo: "acreditaciones", payload });
     } else {
       alertTipo.value = "error";
-      alertMensaje.value = "No se pudo iniciar la generación del archivo de acreditación en el servidor.";
+      alertMensaje.value =
+        errmsg ||
+        `No se pudo iniciar la generación del archivo de acreditación en el servidor${estado ? ` (HTTP ${estado})` : ""}.`;
     }
   } catch (err) {
     alertTipo.value = "error";

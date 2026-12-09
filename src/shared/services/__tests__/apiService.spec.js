@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
-import { descargaArchivo, descargaBuffer, descargaTXT, actualizarCargo, ejecutarSP } from '../apiService.js'
+import { descargaArchivo, descargaBuffer, descargaTXT, actualizarCargo, ejecutarSP, ejecutarSP_SinEspera } from '../apiService.js'
 
 const ENDPOINTS = {
   apiBase: { value: 'https://api.test' },
@@ -328,6 +328,51 @@ describe('apiService - descargas binarias', () => {
       const [url, init] = global.fetch.mock.calls[0]
       expect(url).toBe('https://api.test/api/novhaberes?Id=88')
       expect(init.method).toBe('DELETE')
+    })
+  })
+
+  describe('ejecutarSP_SinEspera', () => {
+    it('detecta errores HTTP rápidos y devuelve salida=1 con estado y errmsg', async () => {
+      const spyError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      global.fetch.mockResolvedValueOnce({
+        status: 500,
+        ok: false,
+        statusText: 'Internal Server Error',
+        text: vi.fn().mockResolvedValue(JSON.stringify({ error: 'ORA-06550: falla SP' })),
+      })
+
+      const res = await ejecutarSP_SinEspera('sp/generaResumenLiq', { Idliq: 0 })
+
+      expect(res.salida).toBe(1)
+      expect(res.estado).toBe(500)
+      expect(res.errmsg).toContain('ORA-06550')
+      expect(spyError).toHaveBeenCalled()
+      spyError.mockRestore()
+    })
+
+    it('detecta error de negocio en respuesta 200 con vError distinto de cero', async () => {
+      const spyError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      global.fetch.mockResolvedValueOnce({
+        status: 200,
+        ok: true,
+        statusText: 'OK',
+        text: vi.fn().mockResolvedValue(JSON.stringify({ out: { vError: -1, vErrorMsg: 'Sin registros para publicar' } })),
+      })
+
+      const res = await ejecutarSP_SinEspera('sp/generaResumenLiq', { Idliq: 0 })
+
+      expect(res.salida).toBe(1)
+      expect(res.errmsg).toContain('Sin registros para publicar')
+      spyError.mockRestore()
+    })
+
+    it('retorna salida=0 sin bloquear si el proceso batch sigue corriendo tras initialWaitMs', async () => {
+      global.fetch.mockImplementationOnce(() => new Promise(() => {}))
+
+      const res = await ejecutarSP_SinEspera('sp/generaResumenLiq', { Idliq: 0 }, 'POST', { initialWaitMs: 20 })
+
+      expect(res.salida).toBe(0)
+      expect(res.errmsg).toBe('')
     })
   })
 })
