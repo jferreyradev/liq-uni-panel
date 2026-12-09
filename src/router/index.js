@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from "vue-router";
 import { useUserStore } from "@/stores/userStore";
+import { handleChunkLoadError } from "@/utils/chunkRecovery";
 
 import { inicioRoutes } from "@/modules/inicio/routes";
 import { authRoutes } from "@/modules/auth/routes";
@@ -55,6 +56,10 @@ router.beforeEach((to, from, next) => {
   }
 
   next();
+});
+
+router.onError((error, to) => {
+  handleChunkLoadError(error, to?.fullPath || "");
 });
 
 export default router;

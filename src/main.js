@@ -3,6 +3,10 @@ import '@mdi/font/css/materialdesignicons.css'
 import { createApp } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { setupHttpLogger } from '@/utils/httpLogger'
+import { setupChunkRecovery } from '@/utils/chunkRecovery'
+
+// Inicializar recuperación automática ante chunks viejos tras un nuevo deploy
+setupChunkRecovery()
 
 // Inicializar logger de red para consola de inspección
 setupHttpLogger()
