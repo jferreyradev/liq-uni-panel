@@ -2,7 +2,7 @@
 import { ref, computed, watch, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { tipoLiq } from "@/utils/tipos";
-import { getVto, getFechaToAPIFromMMYYYY, getVtoActual } from "@/utils/formatos";
+import { getVto, getPeriodoFromMMYYYY, getFechaToAPIFromMMYYYY, getVtoActual } from "@/utils/formatos";
 import { rules } from "@/utils/reglasValidacion";
 import { leerDatos, ejecutarSP_SinEspera } from "@/shared/services/apiService";
 import { useFilterStore } from "@/stores/filterStore";
@@ -123,7 +123,8 @@ async function ejecutarPublicacion() {
   mostrarAlert.value = false;
 
   const fechaPeriodo = getFechaToAPIFromMMYYYY(periodo.value);
-  if (!fechaPeriodo) {
+  const periodoDMY = getPeriodoFromMMYYYY(periodo.value);
+  if (!fechaPeriodo || !periodoDMY) {
     alertTipo.value = "error";
     alertMensaje.value = "El formato del período no es válido. Debe ser MM/AAAA.";
     mostrarAlert.value = true;
@@ -134,15 +135,16 @@ async function ejecutarPublicacion() {
   const tipoLiqVal = Number(tipoLiqSelected.value?.value ?? tipoLiqSelected.value ?? 1);
   const grupoAdicionalVal = Number(adicional.value) || 0;
 
-  // En Oracle generaResumenLiq(:Idliq, :Periodo, :TipoLiquidacionId, :GrupoAdicionalId, :GrupoRep, :Rep)
-  // GrupoRep = 1 (Municipios) y Rep = 0 (todas las reparticiones del municipio), igual que en sp/transform.
+  // Contrato exacto esperado por sp/generaResumenLiq en node-apiliq:
+  // { IdLiq: "0", Periodo: "01/MM/YYYY", TipoLiquidacionId: "1", GrupoAdicionalId: "0", GrupoRep: "0", Rep: "0" }
+  // Se envía "IdLiq" con L mayúscula y valores string para evitar que el backend convierta 0 en null.
   const payload = {
-    Idliq: 0,
-    Periodo: fechaPeriodo,
-    TipoLiquidacionId: tipoLiqVal,
-    GrupoAdicionalId: grupoAdicionalVal,
-    GrupoRep: 1,
-    Rep: 0,
+    IdLiq: "0",
+    Periodo: periodoDMY,
+    TipoLiquidacionId: String(tipoLiqVal),
+    GrupoAdicionalId: String(grupoAdicionalVal),
+    GrupoRep: "0",
+    Rep: "0",
   };
 
   try {

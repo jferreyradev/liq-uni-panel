@@ -333,7 +333,7 @@ describe("Módulo de Operaciones", () => {
   });
 
   describe("OperacionBoletas", () => {
-    it("invoca sp/generaResumenLiq con GrupoRep=1 y Rep=0 y sincroniza filterStore al confirmar publicación", async () => {
+    it("invoca sp/generaResumenLiq con IdLiq='0', Periodo DD/MM/YYYY y GrupoRep/Rep='0' y sincroniza filterStore", async () => {
       const filterStore = useFilterStore();
       filterStore.serverConfig = { IDREP: 470, DESCRIPCION: "Municipalidad de Concepción" };
 
@@ -354,13 +354,16 @@ describe("Módulo de Operaciones", () => {
       expect(mockEjecutarSP_SinEspera).toHaveBeenCalledWith(
         "sp/generaResumenLiq",
         expect.objectContaining({
-          Idliq: 0,
-          TipoLiquidacionId: 1,
-          GrupoAdicionalId: 0,
-          GrupoRep: 1,
-          Rep: 0,
+          IdLiq: "0",
+          Periodo: expect.stringMatching(/^01\/\d{2}\/\d{4}$/),
+          TipoLiquidacionId: "1",
+          GrupoAdicionalId: "0",
+          GrupoRep: "0",
+          Rep: "0",
         })
       );
+      const ultimoPayload = mockEjecutarSP_SinEspera.mock.calls.at(-1)[1];
+      expect(ultimoPayload).not.toHaveProperty("Idliq");
       expect(wrapper.emitted("proceso-iniciado")).toBeTruthy();
       expect(filterStore.tipoliq).toBe(1);
       expect(filterStore.nroadi).toBe(0);
