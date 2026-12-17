@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { ConfirmacionDialog, TooltipButton } from "@/shared/components";
 import { leerDatos, ejecutarSP } from "@/shared/services/apiService";
+import { isSpOk, extractSpMessage } from "@/utils/spRespuesta";
 
 import { getVto, financial } from "@/utils/formatos";
 import ParametrosDDJJ_Vista from "./ParametrosDDJJ_Vista.vue";
@@ -94,26 +95,26 @@ async function grabarSP(item, id) {
   let url = id == 0 ? "sp/ddjjIns" : "sp/ddjjUpd";
 
   try {
-    const { operacionOk, valorError, valorSalida, errorMsg, datos, out } =
-      await ejecutarSP(url, item);
-    const errCode =
-      valorError !== undefined && valorError !== -1
-        ? valorError
-        : (out?.vError ?? datos?.out?.vError ?? (operacionOk ? 0 : -1));
-
-    if (operacionOk && errCode == 0) {
+    const res = await ejecutarSP(url, item);
+    if (isSpOk(res)) {
       Promise.resolve(leerListaRegs()).catch((e) => {
         console.warn("Error refrescando lista DDJJ:", e);
       });
       alertMensaje.value =
-        "Se grabó el rango de parámetros con Id=" + (valorSalida || "");
+        "Se grabó el rango de parámetros con Id=" + (res.valorSalida || "");
       alertTipo.value = "success";
       mostrarAlert.value = true;
       return true;
     }
-    console.log("error de grabacion: " + (errorMsg || out?.vErrorMsg || ""));
+
+    alertMensaje.value = extractSpMessage(res, "No se pudo grabar el rango de parámetros");
+    alertTipo.value = "error";
+    mostrarAlert.value = true;
   } catch (err) {
     console.error("Error en grabarSP DDJJ:", err);
+    alertMensaje.value = err?.message || "No se pudo grabar el rango de parámetros";
+    alertTipo.value = "error";
+    mostrarAlert.value = true;
   }
 
   return false;
@@ -127,13 +128,8 @@ async function eliminar(id) {
   let url = "sp/ddjjDel";
 
   try {
-    const { operacionOk, valorError, datos, out } = await ejecutarSP(url, item);
-    const errCode =
-      valorError !== undefined && valorError !== -1
-        ? valorError
-        : (out?.vError ?? datos?.out?.vError ?? (operacionOk ? 0 : -1));
-
-    if (operacionOk && errCode == 0) {
+    const res = await ejecutarSP(url, item);
+    if (isSpOk(res)) {
       Promise.resolve(leerListaRegs()).catch((e) => {
         console.warn("Error refrescando lista DDJJ:", e);
       });
@@ -142,14 +138,18 @@ async function eliminar(id) {
       mostrarAlert.value = true;
       return true;
     }
+
+    alertMensaje.value = extractSpMessage(res, "No se pudo eliminar el rango");
+    alertTipo.value = "error";
+    mostrarAlert.value = true;
+    return false;
   } catch (err) {
     console.error("Error en eliminar DDJJ:", err);
+    alertMensaje.value = err?.message || "No se pudo eliminar el rango";
+    alertTipo.value = "error";
+    mostrarAlert.value = true;
+    return false;
   }
-
-  alertMensaje.value = "No se pudo eliminar el rango";
-  alertTipo.value = "error";
-  mostrarAlert.value = true;
-  return false;
 }
 
 function exportFile() {

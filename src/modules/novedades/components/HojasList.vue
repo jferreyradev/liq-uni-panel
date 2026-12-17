@@ -3,6 +3,7 @@ import { ref } from "vue";
 import HojaVista from "./HojaVista.vue";
 import { getName, tipoCarga, estadosHoja } from "@/utils/tipos";
 import { leerDatos, ejecutarSP } from "@/shared/services/apiService";
+import { isSpOk, extractSpMessage } from "@/utils/spRespuesta";
 import { TooltipButton, ConfirmacionDialog } from "@/shared/components";
 import { getVto, getFechaDMY } from "@/utils/formatos";
 import HojasListFilter from "./HojasListFilter.vue";
@@ -80,22 +81,25 @@ async function grabarSP(item, id) {
   let url = id == 0 ? "sp/HojaIns" : "sp/HojaUpd";
 
   try {
-    const { operacionOk, valorError, valorSalida, out, datos } = await ejecutarSP(url, item);
-    const errCode = valorError !== undefined && valorError !== -1
-      ? valorError
-      : (out?.vError ?? datos?.out?.vError ?? (operacionOk ? 0 : -1));
-
-    if (operacionOk && errCode == 0) {
+    const res = await ejecutarSP(url, item);
+    if (isSpOk(res)) {
       Promise.resolve(leerHojas(props.filtros.getFiltroString())).catch((e) => {
         console.warn("Error refrescando lista Hojas:", e);
       });
-      alertMensaje.value = "Se grabó la hoja Nº " + (valorSalida || "");
+      alertMensaje.value = "Se grabó la hoja Nº " + (res.valorSalida || "");
       alertTipo.value = "success";
       mostrarAlert.value = true;
       return true;
     }
+
+    alertMensaje.value = extractSpMessage(res, "No se pudieron grabar los datos de la hoja");
+    alertTipo.value = "error";
+    mostrarAlert.value = true;
   } catch (err) {
     console.error("Error en grabarSP Hojas:", err);
+    alertMensaje.value = err?.message || "No se pudieron grabar los datos de la hoja";
+    alertTipo.value = "error";
+    mostrarAlert.value = true;
   }
 
   return false;
@@ -108,18 +112,14 @@ async function CambiarEstadoHojaSP(id) {
   };
   let url = "sp/HojaUpdEstado";
 
-  const { operacionOk, valorError, errorMsg, errmsg } = await ejecutarSP(url, item);
-  if (operacionOk && valorError == 0) {
+  const res = await ejecutarSP(url, item);
+  if (isSpOk(res)) {
     await leerHojas(props.filtros.getFiltroString());
     alertMensaje.value = "Se actualizó el estado de la hoja Nº" + id;
     alertTipo.value = "success";
     mostrarAlert.value = true;
-  } else if (valorError <= 100 && (errorMsg || errmsg)) {
-    alertMensaje.value = errorMsg || errmsg;
-    alertTipo.value = "error";
-    mostrarAlert.value = true;
   } else {
-    alertMensaje.value = errorMsg || errmsg || "No se pudieron grabar los datos";
+    alertMensaje.value = extractSpMessage(res, "No se pudieron grabar los datos");
     alertTipo.value = "error";
     mostrarAlert.value = true;
   }

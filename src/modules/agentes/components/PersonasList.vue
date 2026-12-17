@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from "vue";
 import { leerDatos, ejecutarSP } from "@/shared/services/apiService";
+import { isSpOk, extractSpMessage } from "@/utils/spRespuesta";
 import { TooltipButton } from "@/shared/components";
 import { getFechaDMY } from "@/utils/formatos";
 import PersonasListFilter from "./PersonasListFilter.vue";
@@ -131,12 +132,14 @@ async function confirmarCambioLey() {
       };
 
   try {
-    const { operacionOk, valorError, errorMsg, out } = await ejecutarSP(urlSp, payload);
-    const mensajeErrorOut = out?.VmsgError || out?.vErrorMsg || errorMsg || "";
+    const res = await ejecutarSP(urlSp, payload);
+    const out = res?.out;
+    const mensajeErrorOut =
+      out?.VmsgError || extractSpMessage(res, "");
     const tieneErrorOracle = Boolean(out?.VmsgError && String(out.VmsgError).trim().length > 0);
-    const esFallo = !operacionOk || (valorError !== undefined && valorError > 0) || tieneErrorOracle;
+    const esExito = isSpOk(res) && !tieneErrorOracle;
 
-    if (operacionOk && !esFallo) {
+    if (esExito) {
       alertMensaje.value = esExclusion
         ? `Se excluyó al agente DNI ${dni} del cobro de ley.`
         : `Se restableció el cobro de ley para el agente DNI ${dni}.`;

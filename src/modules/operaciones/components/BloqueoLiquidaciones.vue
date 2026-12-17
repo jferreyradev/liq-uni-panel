@@ -168,16 +168,21 @@ async function buscarCargoDirecto() {
   cargoDirectoMensaje.value = "";
 
   try {
-    const query = { EstadoCargoId: 1 };
+    const baseQuery = { EstadoCargoId: 1 };
     if (/^\d+$/.test(q)) {
       if (q.length <= 6) {
-        query.Orden = q;
+        baseQuery.Orden = q;
       } else {
-        query.PersonaDocumento = q;
+        baseQuery.PersonaDocumento = q;
       }
     }
 
-    const { datos, operacionOk } = await leerDatos("view/cargo", { query });
+    const tipoActivo = Number(store.tipoliq) || 0;
+    const queryConTipo = tipoActivo > 0 ? { ...baseQuery, TipoLiquidacionId: tipoActivo } : baseQuery;
+    let { datos, operacionOk } = await leerDatos("view/cargo", { query: queryConTipo });
+    if ((!operacionOk || !Array.isArray(datos) || datos.length === 0) && tipoActivo > 0) {
+      ({ datos, operacionOk } = await leerDatos("view/cargo", { query: baseQuery }));
+    }
     if (operacionOk && Array.isArray(datos) && datos.length > 0) {
       const c = datos[0];
       cargoDirectoEncontrado.value = {

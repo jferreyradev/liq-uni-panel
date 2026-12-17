@@ -146,13 +146,15 @@ async function ejecutarBloqueoCtaBco() {
   let fallidos = 0;
   let ultimoError = "";
   let ultimoMensajeOk = "";
+  const detallesError = [];
 
   const endpointSp = spActual.value;
   const accionTexto = esDesbloqueo.value ? "desbloqueó" : "bloqueó";
   const accionInfinitivo = esDesbloqueo.value ? "desbloquear" : "bloquear";
 
   for (const item of itemsABloquear.value) {
-    bloqueandoId.value = item.Orden ?? item.ORDEN ?? item.LIQUIDACIONID;
+    const ordenActual = item.Orden ?? item.ORDEN ?? item.LIQUIDACIONID;
+    bloqueandoId.value = ordenActual;
 
     let esLeyVal = item.ESLEY !== undefined ? Number(item.ESLEY) : (store.ley ? 1 : 0);
     if (modoBloqueoEsLey.value === 0) esLeyVal = 0;
@@ -179,10 +181,12 @@ async function ejecutarBloqueoCtaBco() {
         const codigo = resolveSpErrorCode(res);
         const detalle = extractSpMessage(res, "Error al ejecutar el procedimiento");
         ultimoError = codigo && codigo !== -1 ? `(Código ${codigo}) ${detalle}` : detalle;
+        detallesError.push(`Orden #${ordenActual}: ${ultimoError}`);
       }
     } catch (err) {
       fallidos++;
       ultimoError = err.message || "Error al procesar";
+      detallesError.push(`Orden #${ordenActual}: ${ultimoError}`);
     }
   }
 
@@ -190,11 +194,13 @@ async function ejecutarBloqueoCtaBco() {
   isBloqueando.value = false;
   mostrarDialogoBloqueo.value = false;
 
+  const resumenErrores = detallesError.length > 0 ? detallesError.join(" | ") : ultimoError;
+
   if (exitosos > 0) {
     const sufijoSalida = ultimoMensajeOk ? ` — ${ultimoMensajeOk}` : "";
     alertTipo.value = fallidos > 0 ? "warning" : "success";
     alertMensaje.value = fallidos > 0
-      ? `Se procesaron ${exitosos} liquidaciones, pero fallaron ${fallidos}: ${ultimoError}`
+      ? `Se procesaron ${exitosos} liquidaciones, pero fallaron ${fallidos}: ${resumenErrores}`
       : `Se ${accionTexto} exitosamente la cuenta bancaria para ${exitosos} liquidación(es).${sufijoSalida}`;
     mostrarAlert.value = true;
     seleccionados.value = [];
@@ -202,7 +208,7 @@ async function ejecutarBloqueoCtaBco() {
     refreshTrigger.value++;
   } else {
     alertTipo.value = "error";
-    alertMensaje.value = `No se pudo ${accionInfinitivo} la cuenta bancaria: ${ultimoError}`;
+    alertMensaje.value = `No se pudo ${accionInfinitivo} la cuenta bancaria: ${resumenErrores}`;
     mostrarAlert.value = true;
   }
 }

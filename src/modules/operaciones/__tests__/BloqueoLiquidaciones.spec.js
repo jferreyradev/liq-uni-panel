@@ -297,4 +297,37 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
     expect(wrapper.vm.alertMensaje).toContain("Orden #1027 [Ley (1)]");
     expect(wrapper.vm.alertMensaje).toContain("No existe acreditación en Ley para este cargo");
   });
+
+  it("buscarCargoDirecto consulta view/cargo filtrando por TipoLiquidacionId activo con fallback sin tipo", async () => {
+    mockLeerDatos
+      .mockResolvedValueOnce({ operacionOk: true, datos: [] })
+      .mockResolvedValueOnce({
+        operacionOk: true,
+        datos: [
+          {
+            ID: 77,
+            ORDEN: 1027,
+            REPARTICIONID: 400,
+            PERSONADOCUMENTO: "20111222",
+            PERSONAAPELLIDO: "PEREZ",
+            PERSONANOMBRE: "JUAN",
+          },
+        ],
+      });
+
+    const wrapper = mount(BloqueoLiquidaciones);
+    await flushPromises();
+
+    wrapper.vm.busquedaDirectaTexto = "1027";
+    await wrapper.vm.buscarCargoDirecto();
+    await flushPromises();
+
+    expect(mockLeerDatos).toHaveBeenNthCalledWith(1, "view/cargo", {
+      query: { EstadoCargoId: 1, Orden: "1027", TipoLiquidacionId: 1 },
+    });
+    expect(mockLeerDatos).toHaveBeenNthCalledWith(2, "view/cargo", {
+      query: { EstadoCargoId: 1, Orden: "1027" },
+    });
+    expect(wrapper.vm.cargoDirectoEncontrado?.ORDEN).toBe(1027);
+  });
 });

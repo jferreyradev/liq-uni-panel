@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from "pinia";
 
 import LiquidacionesDDJJ from "../components/LiquidacionesDDJJ.vue";
 import DDJJResumenDJ from "../components/DDJJResumenDJ.vue";
+import ParametrosDDJJ_List from "../components/ParametrosDDJJ_List.vue";
 
 const mockLeerDatos = vi.fn();
 const mockEjecutarSP = vi.fn();
@@ -68,5 +69,27 @@ describe("Previsional — detección real de errores en ejecutarSP", () => {
     expect(mockEjecutarSP).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain("Error ORA al cargar resumen DDJJ");
     expect(wrapper.text()).not.toContain("Se actualizaron los datos de DDJJ");
+  });
+
+  it("ParametrosDDJJ_List no reporta éxito falso ante valorError=-1 sin out.vError y muestra el error real", async () => {
+    mockEjecutarSP.mockResolvedValueOnce({
+      operacionOk: true,
+      estado: 200,
+      valorError: -1,
+      valorSalida: 0,
+      errorMsg: "Rango de fechas superpuesto",
+      out: {},
+    });
+
+    const wrapper = mount(ParametrosDDJJ_List, {
+      props: { cerrar: vi.fn() },
+    });
+    await flushPromises();
+
+    const ok = await wrapper.vm.grabarSP({ vPERIODO: "2026-04-01" }, 0);
+    await flushPromises();
+
+    expect(ok).toBe(false);
+    expect(wrapper.text()).toContain("Rango de fechas superpuesto");
   });
 });
