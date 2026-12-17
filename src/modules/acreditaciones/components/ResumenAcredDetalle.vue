@@ -161,7 +161,7 @@ async function ejecutarBloqueoCtaBco() {
     const payload = {
       vIDREP: Number(item.REPARTICIONID || store.serverIdRep || 400),
       vORDEN: Number(item.Orden ?? item.ORDEN),
-      vTIPOLIQ: Number(store.tipoliq) || 1,
+      vTIPOLIQ: Number(item.TIPOLIQUIDACIONID ?? store.tipoliq ?? 1),
       vNROADI: item.GRUPOADICIONALID !== undefined ? Number(item.GRUPOADICIONALID) : (Number(store.nroadi) || 0),
       vPERIODO: normalizarFechaApi(item.PERIODO),
       vVTO: normalizarFechaApi(item.FECHADEV || item.PERIODO),

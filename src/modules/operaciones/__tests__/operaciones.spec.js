@@ -441,6 +441,25 @@ describe("Módulo de Operaciones", () => {
       expect(store.tipoliq).toBe(1);
       expect(store.nroadi).toBe(0);
     });
+
+    it("respeta filterStore.tipoliq (ej. SAC=2) al montar sin sobrescribirlo a Mensual", async () => {
+      const store = useFilterStore();
+      store.tipoliq = 2;
+      store.nroadi = 1;
+
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: "/acredit", component: { template: "<div>Acreditaciones</div>" } }],
+      });
+
+      mount(OperacionAcreditaciones, {
+        global: { plugins: [router] },
+      });
+      await flushPromises();
+
+      expect(store.tipoliq).toBe(2);
+      expect(store.nroadi).toBe(1);
+    });
   });
 
   describe("OperacionIPSST", () => {

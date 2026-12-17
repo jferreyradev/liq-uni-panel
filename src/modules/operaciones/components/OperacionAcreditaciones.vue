@@ -17,10 +17,12 @@ const form = ref(null);
 const formValido = ref(false);
 const isRunning = ref(false);
 
-const tipoLiqSelected = ref(tipoLiq[0]);
+const tipoLiqSelected = ref(
+  tipoLiq.find((t) => Number(t.value) === Number(store.tipoliq)) || tipoLiq[0]
+);
 const periodo = ref("");
-const adicional = ref(0);
-const esLey = ref(0);
+const adicional = ref(Number(store.nroadi) || 0);
+const esLey = ref(Number(store.ley) === 1 ? 1 : 0);
 
 const opcionesLey = [
   { name: "Liquidación General (Ley = 0)", value: 0 },
@@ -70,31 +72,39 @@ watch(
   }
 );
 
+watch(tipoLiqSelected, (val) => {
+  if (val && val.value !== undefined) {
+    store.tipoliq = Number(val.value);
+  }
+});
+
 watch(
-  tipoLiqSelected,
+  () => store.tipoliq,
   (val) => {
-    if (val && val.value !== undefined) {
-      store.tipoliq = val.value;
+    const found = tipoLiq.find((t) => Number(t.value) === Number(val));
+    if (found && Number(tipoLiqSelected.value?.value) !== Number(found.value)) {
+      tipoLiqSelected.value = found;
     }
-  },
-  { immediate: true }
+  }
 );
 
-watch(
-  adicional,
-  (val) => {
-    store.nroadi = Number(val) || 0;
-  },
-  { immediate: true }
-);
+watch(adicional, (val) => {
+  store.nroadi = Number(val) || 0;
+});
 
 watch(
-  esLey,
+  () => store.nroadi,
   (val) => {
-    store.ley = Number(val) || 0;
-  },
-  { immediate: true }
+    const next = Number(val) || 0;
+    if (Number(adicional.value) !== next) {
+      adicional.value = next;
+    }
+  }
 );
+
+watch(esLey, (val) => {
+  store.ley = Number(val) || 0;
+});
 
 watch(
   () => store.ley,

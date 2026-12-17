@@ -4,6 +4,7 @@ import {
   RESPONSE_BLOB,
   RESPONSE_ARRAYBUFFER,
 } from "@/shared/services/httpClient";
+import { parseValorSalidaTextoContract } from "@/utils/spRespuesta";
 
 /**
  * Fachada de dominio sobre el cliente HTTP único (@/shared/services/httpClient).
@@ -411,7 +412,22 @@ export async function ejecutarSP(url = "", data = {}, metodo = "POST", options =
     operacionOk = res.operacionOk;
     datos = res.datos;
 
-    if (operacionOk) {
+    // Detectar el contrato Oracle donde ValorSalida es el código ("0" = éxito) y ValorError
+    // es el texto descriptivo ("Operación realizada con éxito."), incluso si node-apiliq
+    // devolvió HTTP 400 al malinterpretar el texto de ValorError como código de error.
+    const contratoSalidaTexto = parseValorSalidaTextoContract(datos);
+    if (contratoSalidaTexto?.matched) {
+      out = contratoSalidaTexto.out;
+      valorSalida = contratoSalidaTexto.code;
+      valorError = contratoSalidaTexto.code;
+      errorMsg = contratoSalidaTexto.message;
+      if (contratoSalidaTexto.ok) {
+        operacionOk = true;
+        errmsg = "";
+      } else {
+        errmsg = contratoSalidaTexto.message || res.errmsg || "Error al intentar ejecutar el proceso";
+      }
+    } else if (operacionOk) {
       let payload = datos && datos.out ? datos.out : datos;
       if (Array.isArray(payload)) {
         payload = payload[0] || {};
@@ -427,6 +443,9 @@ export async function ejecutarSP(url = "", data = {}, metodo = "POST", options =
           payload.ERROR;
         valorError = normalizeErrorCode(rawErr);
         const rawSalida =
+          payload.ValorSalida ??
+          payload.valorSalida ??
+          payload.VALORSALIDA ??
           payload.vSALIDA ??
           payload.vSalida ??
           payload.VSALIDA ??
@@ -468,6 +487,9 @@ export async function ejecutarSP(url = "", data = {}, metodo = "POST", options =
     } else {
       errmsg = res.errmsg || "Error al intentar ejecutar el proceso";
       errorMsg = errmsg;
+      if (datos && datos.out) {
+        out = datos.out;
+      }
     }
   } catch (error) {
     if (error?.name === "AbortError") throw error;
@@ -511,6 +533,17 @@ function evaluarRespuestaSP(res) {
   if (!res) {
     return { ok: false, estado: 999, errmsg: "Sin respuesta del servidor", datos: null };
   }
+
+  const contratoSalidaTexto = parseValorSalidaTextoContract(res.datos);
+  if (contratoSalidaTexto?.matched) {
+    return {
+      ok: contratoSalidaTexto.ok,
+      estado: contratoSalidaTexto.ok ? 200 : (res.estado || 500),
+      errmsg: contratoSalidaTexto.ok ? "" : contratoSalidaTexto.message,
+      datos: res.datos ?? null,
+    };
+  }
+
   if (!res.operacionOk) {
     return {
       ok: false,

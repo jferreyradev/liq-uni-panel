@@ -249,4 +249,52 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
       })
     );
   });
+
+  it("permite bloquear otros TipoLiq (ej. SAC=2) y detalla por modalidad cuando una de las llamadas de Ambos falla", async () => {
+    const itemSac = {
+      ...mockItems[0],
+      ORDEN: 1027,
+      TIPOLIQUIDACIONID: 2,
+      TIPOLIQUIDACIONDESCRIPCION: "SAC",
+      GRUPOADICIONALID: 0,
+    };
+
+    mockEjecutarSP
+      .mockResolvedValueOnce({
+        operacionOk: true,
+        valorError: 0,
+        valorSalida: 0,
+        errorMsg: "Operación realizada con éxito.",
+        out: { ValorSalida: "0", ValorError: "Operación realizada con éxito." },
+      })
+      .mockResolvedValueOnce({
+        operacionOk: false,
+        valorError: 2,
+        valorSalida: 2,
+        errorMsg: "No existe acreditación en Ley para este cargo",
+        out: { ValorSalida: "2", ValorError: "No existe acreditación en Ley para este cargo" },
+      });
+
+    const wrapper = mount(BloqueoLiquidaciones);
+    await flushPromises();
+
+    wrapper.vm.abrirConfirmacionIndividual(itemSac);
+    wrapper.vm.modoBloqueoEsLey = 2; // Ambos (0 y 1)
+    await wrapper.vm.ejecutarBloqueoCtaBco();
+    await flushPromises();
+
+    expect(mockEjecutarSP).toHaveBeenNthCalledWith(
+      1,
+      "sp/fn_bloquearCtaBco",
+      expect.objectContaining({ vORDEN: 1027, vTIPOLIQ: 2, vESLEY: 0 })
+    );
+    expect(mockEjecutarSP).toHaveBeenNthCalledWith(
+      2,
+      "sp/fn_bloquearCtaBco",
+      expect.objectContaining({ vORDEN: 1027, vTIPOLIQ: 2, vESLEY: 1 })
+    );
+    expect(wrapper.vm.alertTipo).toBe("warning");
+    expect(wrapper.vm.alertMensaje).toContain("Orden #1027 [Ley (1)]");
+    expect(wrapper.vm.alertMensaje).toContain("No existe acreditación en Ley para este cargo");
+  });
 });

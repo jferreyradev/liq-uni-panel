@@ -6,6 +6,7 @@ import { useFetch } from "@/composables/useFetch";
 import { ejecutarSP, leerDatos } from "@/shared/services/apiService";
 import { isSpOk, resolveSpErrorCode, extractSpMessage } from "@/utils/spRespuesta";
 import { getFechaToAPIFromMMYYYY, getFechaToAPIFromDDMMYYYY } from "@/utils/formatos";
+import { tipoLiq, getName } from "@/utils/tipos";
 
 const SP_BLOQUEAR = "sp/fn_bloquearCtaBco";
 
@@ -26,14 +27,31 @@ const cargoDirectoMensaje = ref("");
 // Modo de Bloqueo: 0 = Efectivo, 1 = Ley Especial, 2 = Ambos
 const modoBloqueoEsLey = ref(store.ley ? 1 : 0);
 
-// Sincronizar reactivamente con store.ley
+// Sincronizar reactivamente con store.ley sin pisar el modo "Ambos (2)"
 watch(
   () => store.ley,
   (val) => {
+    if (modoBloqueoEsLey.value === 2) return;
     modoBloqueoEsLey.value = Number(val) === 1 ? 1 : 0;
-  },
-  { immediate: true }
+  }
 );
+
+// Tipo de Liquidación y Adicional visibles y editables en la barra de bloqueos
+const tipoLiqActualNombre = computed(() => getName(tipoLiq, store.tipoliq || 1));
+
+function cambiarTipoLiq(nuevoTipo) {
+  const val = Number(nuevoTipo);
+  if (!Number.isNaN(val)) {
+    store.tipoliq = val;
+    seleccionados.value = [];
+  }
+}
+
+function cambiarAdicional(nuevoAdi) {
+  const val = Number(nuevoAdi);
+  store.nroadi = Number.isNaN(val) ? 0 : val;
+  seleccionados.value = [];
+}
 
 function cambiarModoBloqueo(nuevoModo) {
   modoBloqueoEsLey.value = nuevoModo;
@@ -169,8 +187,8 @@ async function buscarCargoDirecto() {
         NOMBRE: c.PERSONANOMBRE || c.NOMBRE || "",
         REPARTICIONID: c.REPARTICIONID || store.serverIdRep || 400,
         ORDEN: c.ORDEN || c.Orden || q,
-        TIPOLIQUIDACIONID: store.tipoliq || 1,
-        TIPOLIQUIDACIONDESCRIPCION: "MENSUAL",
+        TIPOLIQUIDACIONID: Number(store.tipoliq) || 1,
+        TIPOLIQUIDACIONDESCRIPCION: tipoLiqActualNombre.value,
         PERIODO: store.periodoDMY,
         FECHADEV: store.periodoDMY,
         GRUPOADICIONALID: store.nroadi || 0,
@@ -209,6 +227,7 @@ async function ejecutarBloqueoCtaBco() {
   let fallidos = 0;
   let ultimoError = "";
   let ultimoMensajeOk = "";
+  const detallesError = [];
 
   // Valores de vESLEY a enviar: 0 (Efectivo), 1 (Ley), o ambos si modoBloqueoEsLey === 2
   const valoresEsLey = modoBloqueoEsLey.value === 2 ? [0, 1] : [modoBloqueoEsLey.value];
@@ -217,6 +236,7 @@ async function ejecutarBloqueoCtaBco() {
     bloqueandoId.value = item.LIQUIDACIONID;
 
     for (const esLeyVal of valoresEsLey) {
+      const etiquetaModalidad = esLeyVal === 1 ? "Ley (1)" : "Efectivo (0)";
       const payload = {
         vIDREP: Number(item.REPARTICIONID || store.serverIdRep || 400),
         vORDEN: Number(item.ORDEN),
@@ -238,10 +258,12 @@ async function ejecutarBloqueoCtaBco() {
           const codigo = resolveSpErrorCode(res);
           const detalle = extractSpMessage(res, "Error al ejecutar el procedimiento");
           ultimoError = codigo && codigo !== -1 ? `(Código ${codigo}) ${detalle}` : detalle;
+          detallesError.push(`Orden #${item.ORDEN} [${etiquetaModalidad}]: ${ultimoError}`);
         }
       } catch (err) {
         fallidos++;
         ultimoError = err.message || "Error al procesar";
+        detallesError.push(`Orden #${item.ORDEN} [${etiquetaModalidad}]: ${ultimoError}`);
       }
     }
   }
@@ -251,13 +273,14 @@ async function ejecutarBloqueoCtaBco() {
   mostrarDialogoBloqueo.value = false;
 
   const descTipo = modoBloqueoEsLey.value === 1 ? "Ley Especial (vESLEY: 1)" : modoBloqueoEsLey.value === 2 ? "Efectivo y Ley (vESLEY: 0 y 1)" : "Efectivo (vESLEY: 0)";
+  const resumenErrores = detallesError.length > 0 ? detallesError.join(" | ") : ultimoError;
 
   if (exitosos > 0) {
     const sufijoSalida = ultimoMensajeOk ? ` — ${ultimoMensajeOk}` : "";
     alertTipo.value = fallidos > 0 ? "warning" : "success";
     alertMensaje.value = fallidos > 0
-      ? `Se aplicó bloqueo a ${exitosos} operaciones (${descTipo}), pero fallaron ${fallidos}: ${ultimoError}`
-      : `Se bloqueó exitosamente la acreditación bancaria para ${itemsABloquear.value.length} liquidación(es) en modalidad: ${descTipo}.${sufijoSalida}`;
+      ? `Se aplicó bloqueo a ${exitosos} operación(es) (${descTipo}), pero fallaron ${fallidos}: ${resumenErrores}`
+      : `Se bloqueó exitosamente la acreditación bancaria para ${itemsABloquear.value.length} liquidación(es) (${tipoLiqActualNombre.value}) en modalidad: ${descTipo}.${sufijoSalida}`;
     mostrarAlert.value = true;
     seleccionados.value = [];
     itemsABloquear.value = [];
@@ -266,7 +289,7 @@ async function ejecutarBloqueoCtaBco() {
     busquedaDirectaTexto.value = "";
   } else {
     alertTipo.value = "error";
-    alertMensaje.value = `No se pudo bloquear la cuenta bancaria: ${ultimoError}`;
+    alertMensaje.value = `No se pudo bloquear la cuenta bancaria: ${resumenErrores}`;
     mostrarAlert.value = true;
   }
 }
@@ -355,8 +378,35 @@ async function ejecutarBloqueoCtaBco() {
               </v-btn>
             </v-col>
 
-            <!-- Filtros de Búsqueda y Repartición -->
-            <v-col cols="12" sm="8" md="9" class="mt-2">
+            <!-- Filtros de Tipo de Liquidación, Adicional, Búsqueda y Repartición -->
+            <v-col cols="12" sm="4" md="3" class="mt-2">
+              <v-select
+                :model-value="Number(store.tipoliq) || 1"
+                :items="tipoLiq"
+                item-title="name"
+                item-value="value"
+                label="Tipo de Liquidación"
+                variant="outlined"
+                density="compact"
+                hide-details
+                @update:model-value="cambiarTipoLiq"
+              />
+            </v-col>
+
+            <v-col cols="12" sm="3" md="2" class="mt-2">
+              <v-text-field
+                :model-value="Number(store.nroadi) || 0"
+                label="Nro. Adicional"
+                type="number"
+                min="0"
+                variant="outlined"
+                density="compact"
+                hide-details
+                @update:model-value="cambiarAdicional"
+              />
+            </v-col>
+
+            <v-col cols="12" sm="5" :md="listaReparticiones.length > 1 ? 4 : 7" class="mt-2">
               <v-text-field
                 v-model="busquedaCargo"
                 prepend-inner-icon="mdi-magnify"
@@ -528,7 +578,8 @@ async function ejecutarBloqueoCtaBco() {
           <p class="text-body-2 mb-3">
             ¿Está seguro de bloquear la cuenta bancaria para
             <strong>{{ itemsABloquear.length }} liquidación(es)</strong>
-            correspondiente(s) al período <strong>{{ store.periodoString }}</strong>?
+            correspondiente(s) al período <strong>{{ store.periodoString }}</strong>
+            (Tipo: <strong>{{ tipoLiqActualNombre }}</strong>, Adicional: <strong>{{ Number(store.nroadi) || 0 }}</strong>)?
           </p>
 
           <v-alert type="info" variant="tonal" density="compact" class="mb-3 text-caption">

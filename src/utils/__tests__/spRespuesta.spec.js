@@ -119,4 +119,45 @@ describe('isSpOk', () => {
     expect(isSpOk({ operacionOk: true, valorError: 2 })).toBe(false)
     expect(isSpOk({ operacionOk: false, valorError: 0 })).toBe(false)
   })
+
+  it('reconoce éxito real de MOD_FUNCIONES.BLOQUEAR_CTA_BCO aunque venga con HTTP 400 y ValorError en texto de éxito', () => {
+    const respuestaRealOracle = {
+      operacionOk: false,
+      estado: 400,
+      valorError: -1,
+      datos: {
+        status: 400,
+        out: {
+          ValorSalida: '0',
+          ValorError: 'Operación realizada con éxito.',
+        },
+        error: 'Error en la ejecución del procedimiento',
+        errorCode: 'Operación realizada con éxito.',
+      },
+    }
+
+    expect(isSpOk(respuestaRealOracle)).toBe(true)
+    expect(resolveSpErrorCode(respuestaRealOracle)).toBe(SP_OK)
+    expect(extractSpMessage(respuestaRealOracle)).toBe('Operación realizada con éxito.')
+  })
+
+  it('reporta error de negocio real cuando ValorSalida es distinto de 0 y ValorError trae el detalle', () => {
+    const errorRealOracle = {
+      operacionOk: false,
+      estado: 400,
+      valorError: -1,
+      datos: {
+        status: 400,
+        out: {
+          ValorSalida: '2',
+          ValorError: 'No existe acreditación para el cargo indicado',
+        },
+        error: 'Error en la ejecución del procedimiento',
+      },
+    }
+
+    expect(isSpOk(errorRealOracle)).toBe(false)
+    expect(resolveSpErrorCode(errorRealOracle)).toBe(2)
+    expect(extractSpMessage(errorRealOracle)).toBe('No existe acreditación para el cargo indicado')
+  })
 })

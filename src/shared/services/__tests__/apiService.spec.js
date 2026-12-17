@@ -375,4 +375,56 @@ describe('apiService - descargas binarias', () => {
       expect(res.errmsg).toBe('')
     })
   })
+
+  describe('ejecutarSP - contrato Oracle (ValorSalida numérico + ValorError texto)', () => {
+    it('normaliza como éxito cuando out.ValorSalida="0" y out.ValorError="Operación realizada con éxito." aunque HTTP sea 400', async () => {
+      global.fetch.mockResolvedValueOnce({
+        status: 400,
+        ok: false,
+        statusText: 'Bad Request',
+        text: vi.fn().mockResolvedValue(
+          JSON.stringify({
+            status: 400,
+            out: {
+              ValorSalida: '0',
+              ValorError: 'Operación realizada con éxito.',
+            },
+            error: 'Error en la ejecución del procedimiento',
+            errorCode: 'Operación realizada con éxito.',
+          })
+        ),
+      })
+
+      const res = await ejecutarSP('sp/fn_bloquearCtaBco', { vORDEN: 1027, vTIPOLIQ: 2, vESLEY: 0 })
+
+      expect(res.operacionOk).toBe(true)
+      expect(res.valorError).toBe(0)
+      expect(res.valorSalida).toBe(0)
+      expect(res.errorMsg).toBe('Operación realizada con éxito.')
+    })
+
+    it('propaga código numérico de ValorSalida y texto real de ValorError en error de negocio', async () => {
+      global.fetch.mockResolvedValueOnce({
+        status: 400,
+        ok: false,
+        statusText: 'Bad Request',
+        text: vi.fn().mockResolvedValue(
+          JSON.stringify({
+            status: 400,
+            out: {
+              ValorSalida: '3',
+              ValorError: 'La cuenta ya se encuentra bloqueada',
+            },
+            error: 'Error en la ejecución del procedimiento',
+          })
+        ),
+      })
+
+      const res = await ejecutarSP('sp/fn_bloquearCtaBco', { vORDEN: 1027, vTIPOLIQ: 2, vESLEY: 1 })
+
+      expect(res.operacionOk).toBe(false)
+      expect(res.valorError).toBe(3)
+      expect(res.errorMsg).toBe('La cuenta ya se encuentra bloqueada')
+    })
+  })
 })
