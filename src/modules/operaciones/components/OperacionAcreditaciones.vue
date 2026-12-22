@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, watch } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useFilterStore } from "@/stores/filterStore";
 import { tipoLiq } from "@/utils/tipos";
@@ -33,6 +33,49 @@ const mostrarConfirmacion = ref(false);
 const alertMensaje = ref("");
 const alertTipo = ref("success");
 const mostrarAlert = ref(false);
+
+const resumenBloqueos = ref({
+  cargos: [],
+  total: 0,
+  efectivo: 0,
+  ley: 0,
+  seleccionados: [],
+  seleccionadosCount: 0,
+  modoBloqueoEsLey: 0,
+});
+
+function onBloqueosActualizados(resumen) {
+  if (resumen && typeof resumen === "object") {
+    resumenBloqueos.value = resumen;
+  }
+}
+
+const bloqueadosModalidadActual = computed(() => {
+  const lista = Array.isArray(resumenBloqueos.value?.cargos) ? resumenBloqueos.value.cargos : [];
+  return Number(esLey.value) === 1
+    ? lista.filter((c) => c.ley)
+    : lista.filter((c) => c.efectivo);
+});
+
+const mensajeConfirmacionAcreditacion = computed(() => {
+  const modalidad = Number(esLey.value) === 1 ? "Ley Especial (1)" : "Efectivo (0)";
+  const base = `¿Desea generar el archivo de acreditación bancaria para el período ${periodo.value} (${tipoLiqSelected.value.name}, ${modalidad})?`;
+  const excluidos = bloqueadosModalidadActual.value;
+  const pendientes = resumenBloqueos.value?.seleccionadosCount || 0;
+  const extras = [];
+  if (excluidos.length > 0) {
+    const detalle = excluidos
+      .slice(0, 6)
+      .map((c) => `#${c.orden} ${c.apellido}`.trim())
+      .join(", ");
+    const sufijo = excluidos.length > 6 ? ` y ${excluidos.length - 6} más` : "";
+    extras.push(`Cargos bloqueados que quedarán excluidos (${excluidos.length}): ${detalle}${sufijo}.`);
+  }
+  if (pendientes > 0) {
+    extras.push(`Atención: hay ${pendientes} cargo(s) tildado(s) abajo sin confirmar bloqueo todavía.`);
+  }
+  return extras.length > 0 ? `${base} ${extras.join(" ")}` : base;
+});
 
 async function obtieneVtoActual() {
   try {
@@ -255,6 +298,47 @@ async function ejecutarAcreditacion() {
 
         <v-divider class="my-3"></v-divider>
 
+        <!-- Aviso previo a generar: cargos bloqueados y/o pendientes de confirmar bloqueo -->
+        <v-alert
+          v-if="resumenBloqueos.seleccionadosCount > 0"
+          type="warning"
+          variant="tonal"
+          density="compact"
+          icon="mdi-lock-clock"
+          class="mb-3 text-caption"
+        >
+          <strong>Pendiente de confirmar bloqueo:</strong> tenés
+          <strong>{{ resumenBloqueos.seleccionadosCount }} cargo(s)</strong> tildado(s) en la tabla de abajo que todavía no fueron bloqueados. Confirmá el bloqueo antes de generar si querés excluirlos.
+        </v-alert>
+
+        <v-alert
+          v-if="bloqueadosModalidadActual.length > 0"
+          type="error"
+          variant="tonal"
+          density="compact"
+          icon="mdi-lock-alert"
+          class="mb-3 text-caption"
+        >
+          <div class="font-weight-bold mb-1">
+            Se excluirán {{ bloqueadosModalidadActual.length }} cargo(s) bloqueado(s) al generar esta acreditación
+            ({{ Number(esLey) === 1 ? 'Ley Especial = 1' : 'Efectivo = 0' }}):
+          </div>
+          <div class="d-flex flex-wrap ga-1">
+            <v-chip
+              v-for="c in bloqueadosModalidadActual.slice(0, 12)"
+              :key="c.key"
+              size="x-small"
+              color="error"
+              variant="flat"
+            >
+              Rep {{ c.rep }} · #{{ c.orden }} {{ c.apellido }} {{ c.nombre }}
+            </v-chip>
+            <v-chip v-if="bloqueadosModalidadActual.length > 12" size="x-small" color="error" variant="outlined">
+              +{{ bloqueadosModalidadActual.length - 12 }} más
+            </v-chip>
+          </div>
+        </v-alert>
+
         <div class="d-flex justify-space-between align-center flex-wrap ga-2">
           <div class="text-caption text-medium-emphasis">
             <v-icon icon="mdi-information-outline" size="small" class="me-1"></v-icon>
@@ -286,10 +370,10 @@ async function ejecutarAcreditacion() {
     </v-card-text>
 
     <!-- Diálogo de Confirmación -->
-    <v-dialog v-model="mostrarConfirmacion" max-width="520px">
+    <v-dialog v-model="mostrarConfirmacion" max-width="560px">
       <ConfirmacionDialog
         titulo="Confirmar Generación de Acreditaciones"
-        :mensaje="`¿Desea generar el archivo de acreditación bancaria para el período ${periodo} (${tipoLiqSelected.name}, Ley: ${esLey})?`"
+        :mensaje="mensajeConfirmacionAcreditacion"
         :cerrar="() => (mostrarConfirmacion = false)"
         :aceptar="ejecutarAcreditacion"
       />
@@ -297,6 +381,6 @@ async function ejecutarAcreditacion() {
     </v-card>
 
     <!-- Bloqueo de Liquidaciones para Acreditación Bancaria -->
-    <BloqueoLiquidaciones class="mt-4" />
+    <BloqueoLiquidaciones class="mt-4" @bloqueos-actualizados="onBloqueosActualizados" />
   </div>
 </template>

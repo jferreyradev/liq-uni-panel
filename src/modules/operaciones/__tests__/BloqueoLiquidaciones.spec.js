@@ -84,8 +84,27 @@ const mockItems = [
 ];
 
 describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
+  let storageData = {};
+  const mockStorage = {
+    getItem: (key) => (key in storageData ? storageData[key] : null),
+    setItem: (key, val) => {
+      storageData[key] = String(val);
+    },
+    removeItem: (key) => {
+      delete storageData[key];
+    },
+    clear: () => {
+      storageData = {};
+    },
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
+    storageData = {};
+    vi.stubGlobal("localStorage", mockStorage);
+    if (typeof window !== "undefined") {
+      window.localStorage = mockStorage;
+    }
     mockUseFetch.mockReturnValue({
       data: ref([...mockItems]),
       error: ref(null),
@@ -329,5 +348,65 @@ describe("BloqueoLiquidaciones - Componente Principal de Bloqueo", () => {
       query: { EstadoCargoId: 1, Orden: "1027" },
     });
     expect(wrapper.vm.cargoDirectoEncontrado?.ORDEN).toBe(1027);
+  });
+
+  it("muestra claramente los cargos tildados a bloquear antes de confirmar", async () => {
+    const wrapper = mount(BloqueoLiquidaciones);
+    await flushPromises();
+
+    wrapper.vm.seleccionados = [mockItems[0]];
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Vas a bloquear 1 cargo(s)");
+    expect(wrapper.text()).toContain("MOLINA");
+    expect(wrapper.vm.getRowProps({ item: mockItems[0] })).toEqual({
+      class: "fila-seleccionada-bloqueo",
+    });
+
+    const emisiones = wrapper.emitted("bloqueos-actualizados");
+    expect(emisiones).toBeTruthy();
+    const ultimaEmision = emisiones.at(-1)[0];
+    expect(ultimaEmision.seleccionadosCount).toBe(1);
+    expect(ultimaEmision.total).toBe(0);
+  });
+
+  it("persiste y muestra los cargos bloqueados localmente tras confirmar, permite filtrar y sobrevive al remontaje", async () => {
+    const wrapper = mount(BloqueoLiquidaciones);
+    await flushPromises();
+
+    wrapper.vm.abrirConfirmacionIndividual(mockItems[0]);
+    wrapper.vm.modoBloqueoEsLey = 2; // Ambos (Efectivo y Ley)
+    await wrapper.vm.ejecutarBloqueoCtaBco();
+    await flushPromises();
+
+    expect(wrapper.vm.estaBloqueadoItem(mockItems[0])).toBe(true);
+    expect(wrapper.vm.estaBloqueadoItem(mockItems[1])).toBe(false);
+    expect(wrapper.vm.getRowProps({ item: mockItems[0] })).toEqual({
+      class: "fila-bloqueada",
+    });
+    expect(wrapper.vm.cargosBloqueadosLista).toHaveLength(1);
+    expect(wrapper.text()).toContain("Cargos bloqueados para esta acreditación (1)");
+
+    // Filtro rápido "Solo bloqueados"
+    wrapper.vm.filtroEstadoBloqueo = "bloqueados";
+    expect(wrapper.vm.itemsLiquidacion).toHaveLength(1);
+    expect(wrapper.vm.itemsLiquidacion[0].ORDEN).toBe(914);
+
+    // Emisión reactiva hacia OperacionAcreditaciones
+    const ultimaEmision = wrapper.emitted("bloqueos-actualizados").at(-1)[0];
+    expect(ultimaEmision.total).toBe(1);
+    expect(ultimaEmision.efectivo).toBe(1);
+    expect(ultimaEmision.ley).toBe(1);
+
+    // Al remontar el componente en el mismo período/tipo/adicional recuerda el bloqueo
+    const wrapper2 = mount(BloqueoLiquidaciones);
+    await flushPromises();
+    expect(wrapper2.vm.estaBloqueadoItem(mockItems[0])).toBe(true);
+    expect(wrapper2.vm.cargosBloqueadosLista).toHaveLength(1);
+
+    // Limpiar marcas locales resetea el estado visual local
+    wrapper2.vm.limpiarMarcasLocales();
+    expect(wrapper2.vm.estaBloqueadoItem(mockItems[0])).toBe(false);
+    expect(wrapper2.vm.cargosBloqueadosLista).toHaveLength(0);
   });
 });

@@ -91,6 +91,9 @@ const mockItems = [
 describe("ResumenAcredDetalle - Bloqueo de Cuenta Banco", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    if (typeof window !== "undefined" && window.localStorage?.clear) {
+      window.localStorage.clear();
+    }
     mockUseFetch.mockReturnValue({
       data: ref([...mockItems]),
       error: ref(null),
@@ -310,5 +313,61 @@ describe("ResumenAcredDetalle - Bloqueo de Cuenta Banco", () => {
     expect(wrapper.vm.mostrarAlert).toBe(true);
     expect(wrapper.vm.alertTipo).toBe("error");
     expect(wrapper.vm.alertMensaje).toContain("Cuenta ya bloqueada");
+  });
+
+  it("reconoce valores textuales de BLOQ, aplica fila-bloqueada, distingue Rep 400/401 y emite resumen-actualizado", async () => {
+    mockUseFetch.mockReturnValueOnce({
+      data: ref([
+        {
+          LIQUIDACIONID: 70001,
+          REPARTICIONID: 400,
+          ORDEN: 55,
+          APELLIDO: "PEREZ",
+          NOMBRE: "ANA",
+          NETO: 100000,
+          BLOQ: "SIN BLOQUEO",
+        },
+        {
+          LIQUIDACIONID: 70002,
+          REPARTICIONID: 401,
+          ORDEN: 55,
+          APELLIDO: "LOPEZ",
+          NOMBRE: "LUIS",
+          NETO: 250000,
+          BLOQ: "BLOQUEADO",
+        },
+      ]),
+      error: ref(null),
+      isPending: ref(false),
+    });
+
+    const wrapper = mount(ResumenAcredDetalle);
+    await flushPromises();
+
+    expect(wrapper.vm.resumenDatos).toEqual({
+      total: 2,
+      activos: 1,
+      bloqueados: 1,
+      netoTotal: 350000,
+      netoActivos: 100000,
+      netoBloqueados: 250000,
+    });
+
+    expect(wrapper.vm.getRowProps({ item: { BLOQ: "BLOQUEADO" } })).toEqual({
+      class: "fila-bloqueada",
+    });
+    expect(wrapper.vm.getRowProps({ item: { BLOQ: "SIN BLOQUEO" } })).toEqual({});
+
+    wrapper.vm.filtroEstado = "bloqueados";
+    expect(wrapper.vm.itemsFiltrados).toHaveLength(1);
+    expect(wrapper.vm.itemsFiltrados[0].REPARTICIONID).toBe(401);
+
+    const emisiones = wrapper.emitted("resumen-actualizado");
+    expect(emisiones).toBeTruthy();
+    expect(emisiones.at(-1)[0]).toMatchObject({
+      total: 2,
+      activos: 1,
+      bloqueados: 1,
+    });
   });
 });

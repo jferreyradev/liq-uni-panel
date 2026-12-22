@@ -2,6 +2,7 @@ import { utils, writeFileXLSX } from "xlsx";
 import { leerDatos, descargaArchivo } from "@/shared/services/apiService";
 import { agregaTitulosExcel } from "@/utils/reportes.js";
 import { descargarDesdeBlob, descargarDesdeUrl } from "@/utils/descargas";
+import { etiquetaEstadoBloqueo } from "../utils/estadoBloqueo";
 
 export const getVto = (vto) => {
   if (vto) {
@@ -75,8 +76,8 @@ export async function descargarResumenExcel(store) {
     getVto(x.FECHADEV),
     x.IMPORTE,
     x.CANTIDAD,
-    x.BLOQ,
-    x.ESLEY,
+    etiquetaEstadoBloqueo(x),
+    Number(x.ESLEY) === 1 ? "Ley Especial (1)" : "Efectivo (0)",
   ]);
 
   const titulosTabla = [
@@ -132,7 +133,7 @@ export async function descargarDetalleExcel(store) {
     x.CBU ?? x.cbu,
     x.Entidad ?? x.ENTIDAD ?? x.nombre,
     x.UniOrg ?? x.UNIORG ?? x.NROGRAL,
-    x.Bloq ?? x.BLOQ ?? x.BLOQUEADO,
+    etiquetaEstadoBloqueo(x),
   ]);
 
   const titulosTabla = [

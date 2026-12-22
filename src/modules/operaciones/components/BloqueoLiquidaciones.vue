@@ -7,6 +7,18 @@ import { ejecutarSP, leerDatos } from "@/shared/services/apiService";
 import { isSpOk, resolveSpErrorCode, extractSpMessage } from "@/utils/spRespuesta";
 import { getFechaToAPIFromMMYYYY, getFechaToAPIFromDDMMYYYY } from "@/utils/formatos";
 import { tipoLiq, getName } from "@/utils/tipos";
+import {
+  esRegistroBloqueado,
+  obtenerClaveCargoRep,
+  obtenerReparticionItem,
+  obtenerOrdenItem,
+  leerBloqueosLocales,
+  registrarBloqueoLocal,
+  limpiarBloqueosLocales,
+  describirModalidadBloqueo,
+} from "@/modules/acreditaciones/utils/estadoBloqueo";
+
+const emit = defineEmits(["bloqueos-actualizados"]);
 
 const SP_BLOQUEAR = "sp/fn_bloquearCtaBco";
 
@@ -17,6 +29,23 @@ const refreshTrigger = ref(0);
 // Búsqueda y Filtros en grilla de liquidaciones
 const busquedaCargo = ref("");
 const filtroReparticion = ref(null);
+const filtroEstadoBloqueo = ref("todos"); // "todos" | "sin_bloqueo" | "bloqueados"
+
+// Registro local persistido de bloqueos confirmados para el período/tipo/adicional activo
+const contextoBloqueo = computed(() => ({
+  periodoDMY: store.periodoDMY,
+  tipoliq: Number(store.tipoliq) || 1,
+  nroadi: Number(store.nroadi) || 0,
+}));
+const bloqueosLocales = ref(leerBloqueosLocales(contextoBloqueo.value));
+
+watch(
+  contextoBloqueo,
+  (nuevoCtx) => {
+    bloqueosLocales.value = leerBloqueosLocales(nuevoCtx);
+  },
+  { deep: true }
+);
 
 // Búsqueda directa alternativa en view/cargo (por si se busca un cargo puntual)
 const busquedaDirectaTexto = ref("");
@@ -112,6 +141,7 @@ const getVto = (vto) => {
 
 const headers = [
   { title: "Acciones", key: "acciones", sortable: false, align: "center", width: "90px" },
+  { title: "Estado Bloqueo", key: "estadoBloqueo", sortable: false, align: "center", width: "165px" },
   { title: "Orden / Cargo", key: "ORDEN", align: "end", sortable: true, width: "120px" },
   { title: "Documento", key: "DOCUMENTO", align: "start", sortable: true, width: "120px" },
   { title: "Apellido", key: "APELLIDO", align: "start", sortable: true },
@@ -126,7 +156,76 @@ const headers = [
   { title: "Uni Org", key: "UNIORG", align: "end", sortable: true, width: "100px" },
 ];
 
-const itemsLiquidacion = computed(() => {
+function obtenerEstadoBloqueoItem(item) {
+  const clave = obtenerClaveCargoRep(item, store.serverIdRep || 400);
+  const local = bloqueosLocales.value[clave];
+  if (local && (local.efectivo || local.ley)) {
+    return local;
+  }
+  if (esRegistroBloqueado(item)) {
+    return {
+      key: clave,
+      rep: obtenerReparticionItem(item) || Number(store.serverIdRep) || 400,
+      orden: obtenerOrdenItem(item),
+      documento: String(item.DOCUMENTO ?? ""),
+      apellido: String(item.APELLIDO ?? ""),
+      nombre: String(item.NOMBRE ?? ""),
+      efectivo: true,
+      ley: true,
+    };
+  }
+  return null;
+}
+
+function estaBloqueadoItem(item) {
+  return Boolean(obtenerEstadoBloqueoItem(item));
+}
+
+function estaSeleccionadoItem(item) {
+  const id = item?.LIQUIDACIONID;
+  if (id === undefined || id === null) return false;
+  return seleccionados.value.some((s) => s.LIQUIDACIONID === id);
+}
+
+function getRowProps({ item }) {
+  if (estaBloqueadoItem(item)) {
+    return { class: "fila-bloqueada" };
+  }
+  if (estaSeleccionadoItem(item)) {
+    return { class: "fila-seleccionada-bloqueo" };
+  }
+  return {};
+}
+
+const cargosBloqueadosLista = computed(() => {
+  const mapa = new Map();
+  for (const [k, v] of Object.entries(bloqueosLocales.value || {})) {
+    if (v && (v.efectivo || v.ley)) {
+      mapa.set(k, v);
+    }
+  }
+  if (Array.isArray(data.value)) {
+    for (const item of data.value) {
+      if (esRegistroBloqueado(item)) {
+        const clave = obtenerClaveCargoRep(item, store.serverIdRep || 400);
+        if (!mapa.has(clave)) {
+          mapa.set(clave, obtenerEstadoBloqueoItem(item));
+        }
+      }
+    }
+  }
+  return Array.from(mapa.values()).sort((a, b) => (a.rep - b.rep) || (a.orden - b.orden));
+});
+
+const totalBloqueados = computed(() => cargosBloqueadosLista.value.length);
+const totalBloqueadosEfectivo = computed(
+  () => cargosBloqueadosLista.value.filter((c) => c.efectivo).length
+);
+const totalBloqueadosLey = computed(
+  () => cargosBloqueadosLista.value.filter((c) => c.ley).length
+);
+
+const itemsPorReparticion = computed(() => {
   if (!data.value || !Array.isArray(data.value)) return [];
   if (filtroReparticion.value !== null && filtroReparticion.value !== "") {
     return data.value.filter(
@@ -135,6 +234,47 @@ const itemsLiquidacion = computed(() => {
   }
   return data.value;
 });
+
+const totalEnGrillaBloqueados = computed(
+  () => itemsPorReparticion.value.filter(estaBloqueadoItem).length
+);
+
+const totalEnGrillaSinBloqueo = computed(
+  () => itemsPorReparticion.value.length - totalEnGrillaBloqueados.value
+);
+
+const itemsLiquidacion = computed(() => {
+  if (filtroEstadoBloqueo.value === "bloqueados") {
+    return itemsPorReparticion.value.filter(estaBloqueadoItem);
+  }
+  if (filtroEstadoBloqueo.value === "sin_bloqueo") {
+    return itemsPorReparticion.value.filter((item) => !estaBloqueadoItem(item));
+  }
+  return itemsPorReparticion.value;
+});
+
+function limpiarMarcasLocales() {
+  bloqueosLocales.value = limpiarBloqueosLocales(contextoBloqueo.value);
+  if (filtroEstadoBloqueo.value === "bloqueados") {
+    filtroEstadoBloqueo.value = "todos";
+  }
+}
+
+watch(
+  [cargosBloqueadosLista, seleccionados, modoBloqueoEsLey],
+  () => {
+    emit("bloqueos-actualizados", {
+      cargos: cargosBloqueadosLista.value,
+      total: cargosBloqueadosLista.value.length,
+      efectivo: totalBloqueadosEfectivo.value,
+      ley: totalBloqueadosLey.value,
+      seleccionados: seleccionados.value,
+      seleccionadosCount: seleccionados.value.length,
+      modoBloqueoEsLey: modoBloqueoEsLey.value,
+    });
+  },
+  { immediate: true, deep: true }
+);
 
 const listaReparticiones = computed(() => {
   if (!data.value || !Array.isArray(data.value)) return [];
@@ -256,6 +396,12 @@ async function ejecutarBloqueoCtaBco() {
         const res = await ejecutarSP(SP_BLOQUEAR, payload);
         if (isSpOk(res)) {
           exitosos++;
+          bloqueosLocales.value = registrarBloqueoLocal(
+            contextoBloqueo.value,
+            item,
+            esLeyVal,
+            store.serverIdRep || 400
+          );
           const msgOk = extractSpMessage(res, "");
           if (msgOk) ultimoMensajeOk = msgOk;
         } else {
@@ -361,11 +507,21 @@ async function ejecutarBloqueoCtaBco() {
               </v-btn-toggle>
             </v-col>
 
-            <!-- Total de Liquidaciones Disponibles -->
-            <v-col cols="12" sm="6" md="3" class="d-flex align-center">
-              <v-chip color="primary" variant="tonal" class="font-weight-medium">
+            <!-- Total de Liquidaciones y Filtro por Estado de Bloqueo -->
+            <v-col cols="12" sm="6" md="3" class="d-flex align-center flex-wrap ga-1">
+              <v-chip color="primary" variant="tonal" size="small" class="font-weight-medium">
                 <v-icon start icon="mdi-calculator-variant" size="small" />
                 {{ itemsLiquidacion.length }} liquidaciones
+              </v-chip>
+              <v-chip
+                v-if="totalBloqueados > 0"
+                color="error"
+                variant="flat"
+                size="small"
+                class="font-weight-bold"
+                prepend-icon="mdi-lock"
+              >
+                {{ totalBloqueados }} bloqueado(s)
               </v-chip>
             </v-col>
 
@@ -442,7 +598,132 @@ async function ejecutarBloqueoCtaBco() {
                 </template>
               </v-select>
             </v-col>
+
+            <!-- Filtro de Estado de Bloqueo -->
+            <v-col cols="12" class="mt-2 d-flex align-center justify-space-between flex-wrap ga-2">
+              <v-btn-toggle
+                v-model="filtroEstadoBloqueo"
+                mandatory
+                density="compact"
+                color="primary"
+                variant="outlined"
+                divided
+              >
+                <v-btn value="todos" size="small">
+                  Todos ({{ itemsPorReparticion.length }})
+                </v-btn>
+                <v-btn value="sin_bloqueo" size="small" color="success">
+                  Sin bloqueo ({{ totalEnGrillaSinBloqueo }})
+                </v-btn>
+                <v-btn value="bloqueados" size="small" color="error">
+                  Bloqueados ({{ totalEnGrillaBloqueados }})
+                </v-btn>
+              </v-btn-toggle>
+
+              <span class="text-caption text-medium-emphasis">
+                Las filas en <strong>rojo</strong> ya están bloqueadas; las filas en <strong>ámbar</strong> están tildadas para bloquear.
+              </span>
+            </v-col>
           </v-row>
+        </v-card-text>
+      </v-card>
+
+      <!-- Resumen de Cargos Tildados Pendientes de Confirmar Bloqueo -->
+      <v-alert
+        v-if="seleccionados.length > 0"
+        type="warning"
+        variant="tonal"
+        border="start"
+        density="compact"
+        class="mb-3"
+      >
+        <div class="d-flex align-center justify-space-between flex-wrap ga-2">
+          <div>
+            <strong>Vas a bloquear {{ seleccionados.length }} cargo(s)</strong> en modalidad
+            <strong>{{ descripcionModoBloqueo }}</strong>:
+            <div class="d-flex flex-wrap ga-1 mt-1">
+              <v-chip
+                v-for="sel in seleccionados.slice(0, 12)"
+                :key="sel.LIQUIDACIONID"
+                size="x-small"
+                color="warning"
+                variant="flat"
+                class="font-weight-medium"
+              >
+                Rep {{ sel.REPARTICIONID }} · #{{ sel.ORDEN }} {{ sel.APELLIDO }} {{ sel.NOMBRE }}
+              </v-chip>
+              <v-chip v-if="seleccionados.length > 12" size="x-small" variant="outlined" color="warning">
+                +{{ seleccionados.length - 12 }} más
+              </v-chip>
+            </div>
+          </div>
+          <v-btn
+            size="small"
+            :color="colorModoBloqueo"
+            variant="flat"
+            prepend-icon="mdi-lock-check"
+            @click="abrirConfirmacionMultiple"
+          >
+            Confirmar Bloqueo ({{ seleccionados.length }})
+          </v-btn>
+        </div>
+      </v-alert>
+
+      <!-- Resumen de Cargos ya Bloqueados antes de generar la acreditación -->
+      <v-card
+        v-if="cargosBloqueadosLista.length > 0"
+        variant="outlined"
+        class="mb-4 border-error bg-red-lighten-5"
+        rounded="lg"
+      >
+        <v-card-text class="py-2 px-3">
+          <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-2">
+            <div class="d-flex align-center flex-wrap ga-2">
+              <v-icon icon="mdi-lock-alert" color="error" size="small" />
+              <span class="text-subtitle-2 font-weight-bold text-error">
+                Cargos bloqueados para esta acreditación ({{ cargosBloqueadosLista.length }})
+              </span>
+              <v-chip size="x-small" color="warning" variant="tonal" class="font-weight-medium">
+                Efectivo: {{ totalBloqueadosEfectivo }}
+              </v-chip>
+              <v-chip size="x-small" color="purple-darken-1" variant="tonal" class="font-weight-medium">
+                Ley: {{ totalBloqueadosLey }}
+              </v-chip>
+            </div>
+            <div class="d-flex align-center ga-2">
+              <v-btn
+                size="x-small"
+                color="error"
+                variant="tonal"
+                prepend-icon="mdi-filter-outline"
+                @click="filtroEstadoBloqueo = filtroEstadoBloqueo === 'bloqueados' ? 'todos' : 'bloqueados'"
+              >
+                {{ filtroEstadoBloqueo === 'bloqueados' ? 'Ver todos' : 'Ver solo bloqueados' }}
+              </v-btn>
+              <v-btn
+                size="x-small"
+                color="grey-darken-1"
+                variant="text"
+                prepend-icon="mdi-broom"
+                @click="limpiarMarcasLocales"
+              >
+                Limpiar marcas locales
+              </v-btn>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap ga-1">
+            <v-chip
+              v-for="bloq in cargosBloqueadosLista"
+              :key="bloq.key"
+              size="x-small"
+              color="error"
+              variant="flat"
+              prepend-icon="mdi-lock"
+              class="font-weight-medium"
+            >
+              Rep {{ bloq.rep }} · #{{ bloq.orden }} {{ bloq.apellido }} {{ bloq.nombre }} — {{ describirModalidadBloqueo(bloq) }}
+            </v-chip>
+          </div>
         </v-card-text>
       </v-card>
 
@@ -462,6 +743,7 @@ async function ejecutarBloqueoCtaBco() {
           show-select
           return-object
           item-value="LIQUIDACIONID"
+          :row-props="getRowProps"
           class="text-caption border rounded elevation-1"
           hover
           density="compact"
@@ -478,13 +760,46 @@ async function ejecutarBloqueoCtaBco() {
                   v-bind="tooltipProps"
                   icon="mdi-lock"
                   size="x-small"
-                  :color="colorModoBloqueo"
+                  :color="estaBloqueadoItem(item) ? 'error' : colorModoBloqueo"
                   variant="text"
                   :loading="bloqueandoId === item.LIQUIDACIONID"
                   @click.stop="abrirConfirmacionIndividual(item)"
                 />
               </template>
             </v-tooltip>
+          </template>
+
+          <!-- Estado de Bloqueo -->
+          <template #[`item.estadoBloqueo`]="{ item }">
+            <v-chip
+              v-if="estaBloqueadoItem(item)"
+              size="x-small"
+              color="error"
+              variant="flat"
+              prepend-icon="mdi-lock"
+              class="font-weight-bold"
+            >
+              {{ describirModalidadBloqueo(obtenerEstadoBloqueoItem(item)) }}
+            </v-chip>
+            <v-chip
+              v-else-if="estaSeleccionadoItem(item)"
+              size="x-small"
+              color="warning"
+              variant="tonal"
+              prepend-icon="mdi-lock-clock"
+              class="font-weight-bold"
+            >
+              A bloquear
+            </v-chip>
+            <v-chip
+              v-else
+              size="x-small"
+              color="success"
+              variant="tonal"
+              prepend-icon="mdi-check-circle-outline"
+            >
+              Sin bloqueo
+            </v-chip>
           </template>
 
           <!-- Orden / Cargo -->
@@ -652,3 +967,18 @@ async function ejecutarBloqueoCtaBco() {
     </v-dialog>
   </v-card>
 </template>
+
+<style scoped>
+:deep(.fila-bloqueada) {
+  background-color: #ffebee !important;
+}
+:deep(.fila-bloqueada td:first-child) {
+  box-shadow: inset 4px 0 0 #d32f2f;
+}
+:deep(.fila-seleccionada-bloqueo) {
+  background-color: #fff8e1 !important;
+}
+:deep(.fila-seleccionada-bloqueo td:first-child) {
+  box-shadow: inset 4px 0 0 #fb8c00;
+}
+</style>

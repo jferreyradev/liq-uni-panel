@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import { RepoHeader } from "@/shared/components";
 import { useFilterStore } from "@/stores/filterStore";
 import { useEndPoints } from "@/composables/useEndPoints";
@@ -10,6 +10,17 @@ import { utils, writeFileXLSX } from "xlsx";
 import { generarNombreDetalleExcel } from "../services/acreditacionDescargas.js";
 import { ejecutarSP } from "@/shared/services/apiService";
 import { isSpOk, resolveSpErrorCode, extractSpMessage } from "@/utils/spRespuesta";
+import {
+  esRegistroBloqueado,
+  etiquetaEstadoBloqueo,
+  obtenerReparticionItem,
+  obtenerClaveAcreditacion,
+  resumirAcreditaciones,
+  registrarBloqueoLocal,
+  eliminarBloqueoLocal,
+} from "../utils/estadoBloqueo";
+
+const emit = defineEmits(["resumen-actualizado"]);
 
 const SP_BLOQUEAR = "sp/fn_bloquearCtaBco";
 const SP_DESBLOQUEAR = "sp/fn_desbloquearCtaBco";
@@ -74,7 +85,8 @@ const getPeriodo = (per) => {
 
 const headers = [
   { title: "Acciones", key: "acciones", sortable: false, align: "center", width: "130px" },
-  { title: "Bloqueo", key: "Bloq", value: (item) => item.Bloq ?? item.BLOQ ?? item.BLOQUEADO, align: "center", width: "115px", sortable: true },
+  { title: "Bloqueo", key: "Bloq", value: (item) => (esRegistroBloqueado(item) ? 1 : 0), align: "center", width: "120px", sortable: true },
+  { title: "Rep.", key: "Rep", value: (item) => obtenerReparticionItem(item), align: "end", width: "75px", sortable: true },
   { title: "Orden", key: "Orden", value: (item) => item.Orden ?? item.ORDEN, align: "end", sortable: true },
   { title: "CUIL", key: "CUIL", value: (item) => item.CUIL ?? item.cuil, align: "start", sortable: true },
   { title: "Apellido", key: "Apellido", value: (item) => item.Apellido ?? item.APELLIDO, align: "start", sortable: true },
@@ -90,30 +102,37 @@ const headers = [
 const itemsFiltrados = computed(() => {
   if (!data.value || !Array.isArray(data.value)) return [];
   if (filtroEstado.value === "activos") {
-    return data.value.filter((x) => Number(x.Bloq ?? x.BLOQ ?? x.BLOQUEADO) === 0);
+    return data.value.filter((x) => !esRegistroBloqueado(x));
   }
   if (filtroEstado.value === "bloqueados") {
-    return data.value.filter((x) => Number(x.Bloq ?? x.BLOQ ?? x.BLOQUEADO) === 1);
+    return data.value.filter((x) => esRegistroBloqueado(x));
   }
   return data.value;
 });
 
-const totalActivos = computed(() => {
-  if (!data.value || !Array.isArray(data.value)) return 0;
-  return data.value.filter((x) => Number(x.Bloq ?? x.BLOQ ?? x.BLOQUEADO) === 0).length;
-});
+const resumenDatos = computed(() => resumirAcreditaciones(data.value));
 
-const totalBloqueados = computed(() => {
-  if (!data.value || !Array.isArray(data.value)) return 0;
-  return data.value.filter((x) => Number(x.Bloq ?? x.BLOQ ?? x.BLOQUEADO) === 1).length;
-});
+const totalActivos = computed(() => resumenDatos.value.activos);
+const totalBloqueados = computed(() => resumenDatos.value.bloqueados);
 
-const seleccionadosBloqueados = computed(() =>
-  seleccionados.value.filter((x) => Number(x.Bloq ?? x.BLOQ ?? x.BLOQUEADO) === 1)
+watch(
+  resumenDatos,
+  (nuevo) => {
+    emit("resumen-actualizado", nuevo);
+  },
+  { immediate: true }
 );
 
+const seleccionadosBloqueados = computed(() =>
+  seleccionados.value.filter((x) => esRegistroBloqueado(x))
+);
+
+function getRowProps({ item }) {
+  return esRegistroBloqueado(item) ? { class: "fila-bloqueada" } : {};
+}
+
 function abrirConfirmacionIndividual(item, accion = null) {
-  const estaBloqueado = Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1;
+  const estaBloqueado = esRegistroBloqueado(item);
   accionActual.value = accion || (estaBloqueado ? "desbloquear" : "bloquear");
   itemsABloquear.value = [item];
   modoBloqueoEsLey.value = item.ESLEY !== undefined ? Number(item.ESLEY) : (store.ley ? 1 : 0);
@@ -161,7 +180,7 @@ async function ejecutarBloqueoCtaBco() {
     else if (modoBloqueoEsLey.value === 1) esLeyVal = 1;
 
     const payload = {
-      vIDREP: Number(item.REPARTICIONID || store.serverIdRep || 400),
+      vIDREP: obtenerReparticionItem(item) || Number(store.serverIdRep) || 400,
       vORDEN: Number(item.Orden ?? item.ORDEN),
       vTIPOLIQ: Number(item.TIPOLIQUIDACIONID ?? store.tipoliq ?? 1),
       vNROADI: item.GRUPOADICIONALID !== undefined ? Number(item.GRUPOADICIONALID) : (Number(store.nroadi) || 0),
@@ -174,6 +193,16 @@ async function ejecutarBloqueoCtaBco() {
       const res = await ejecutarSP(endpointSp, payload);
       if (isSpOk(res)) {
         exitosos++;
+        const ctxLocal = {
+          periodoDMY: store.periodoDMY,
+          tipoliq: payload.vTIPOLIQ,
+          nroadi: payload.vNROADI,
+        };
+        if (esDesbloqueo.value) {
+          eliminarBloqueoLocal(ctxLocal, item, esLeyVal, payload.vIDREP);
+        } else {
+          registrarBloqueoLocal(ctxLocal, item, esLeyVal, payload.vIDREP);
+        }
         const msgOk = extractSpMessage(res, "");
         if (msgOk) ultimoMensajeOk = msgOk;
       } else {
@@ -218,6 +247,7 @@ function exportFile() {
 
   const map1 = (itemsFiltrados.value || data.value).map((x) => {
     return [
+      obtenerReparticionItem(x) || "",
       x.Orden ?? x.ORDEN,
       x.CUIL ?? x.cuil,
       x.Apellido ?? x.APELLIDO,
@@ -228,11 +258,12 @@ function exportFile() {
       x.CBU ?? x.cbu,
       x.Entidad ?? x.ENTIDAD ?? x.nombre,
       x.UniOrg ?? x.UNIORG ?? x.NROGRAL,
-      x.Bloq ?? x.BLOQ ?? x.BLOQUEADO,
+      etiquetaEstadoBloqueo(x),
     ];
   });
 
   const titulosTabla = [
+    "Rep",
     "Orden",
     "CUIL",
     "Apellido",
@@ -243,7 +274,7 @@ function exportFile() {
     "CBU",
     "Entidad",
     "Uni Org",
-    "Bloq",
+    "Estado Bloqueo",
   ];
   const filtros = store.liqString;
   const tituloReporte = "Detalle Acreditaciones";
@@ -251,6 +282,7 @@ function exportFile() {
   const ws = utils.aoa_to_sheet(map1);
 
   ws["!cols"] = [
+    { wch: 8 },
     { wch: 10 },
     { wch: 15 },
     { wch: 20 },
@@ -261,7 +293,7 @@ function exportFile() {
     { wch: 25 },
     { wch: 20 },
     { wch: 15 },
-    { wch: 10 },
+    { wch: 14 },
   ];
   const wb = utils.book_new();
   utils.book_append_sheet(wb, ws, "Data");
@@ -314,6 +346,89 @@ function exportFile() {
         No se puede obtener los datos solicitados.
       </div>
       <div v-else class="w-100">
+        <!-- Tarjetas de Resumen: Total, Activos a Acreditar y Bloqueados -->
+        <v-row dense class="mb-3">
+          <v-col cols="12" sm="4">
+            <v-card
+              variant="outlined"
+              rounded="lg"
+              class="pa-3 cursor-pointer"
+              :class="filtroEstado === 'todos' ? 'border-primary bg-blue-lighten-5' : 'bg-white'"
+              @click="filtroEstado = 'todos'"
+            >
+              <div class="text-caption text-medium-emphasis">Total en Detalle</div>
+              <div class="d-flex align-baseline justify-space-between">
+                <span class="text-h6 font-weight-bold text-primary">{{ resumenDatos.total }} cargos</span>
+                <span class="text-caption font-weight-bold">$ {{ financial(resumenDatos.netoTotal) }}</span>
+              </div>
+            </v-card>
+          </v-col>
+          <v-col cols="12" sm="4">
+            <v-card
+              variant="outlined"
+              rounded="lg"
+              class="pa-3 cursor-pointer"
+              :class="filtroEstado === 'activos' ? 'border-success bg-green-lighten-5' : 'bg-white'"
+              @click="filtroEstado = 'activos'"
+            >
+              <div class="text-caption text-success font-weight-medium">A Acreditar (Activos)</div>
+              <div class="d-flex align-baseline justify-space-between">
+                <span class="text-h6 font-weight-bold text-success">{{ resumenDatos.activos }} cargos</span>
+                <span class="text-caption font-weight-bold text-success">$ {{ financial(resumenDatos.netoActivos) }}</span>
+              </div>
+            </v-card>
+          </v-col>
+          <v-col cols="12" sm="4">
+            <v-card
+              variant="outlined"
+              rounded="lg"
+              class="pa-3 cursor-pointer"
+              :class="
+                filtroEstado === 'bloqueados' || totalBloqueados > 0
+                  ? 'border-error bg-red-lighten-5'
+                  : 'bg-white'
+              "
+              @click="filtroEstado = 'bloqueados'"
+            >
+              <div class="text-caption text-error font-weight-medium d-flex align-center">
+                <v-icon icon="mdi-lock" size="x-small" class="me-1" />
+                Bloqueados (Excluidos del banco)
+              </div>
+              <div class="d-flex align-baseline justify-space-between">
+                <span class="text-h6 font-weight-bold text-error">{{ resumenDatos.bloqueados }} cargos</span>
+                <span class="text-caption font-weight-bold text-error">$ {{ financial(resumenDatos.netoBloqueados) }}</span>
+              </div>
+            </v-card>
+          </v-col>
+        </v-row>
+
+        <!-- Aviso Destacado cuando hay Bloqueados -->
+        <v-alert
+          v-if="totalBloqueados > 0 && filtroEstado !== 'bloqueados'"
+          type="error"
+          variant="tonal"
+          border="start"
+          density="compact"
+          icon="mdi-lock-alert"
+          class="mb-3 text-caption"
+        >
+          <div class="d-flex align-center justify-space-between flex-wrap ga-2">
+            <span>
+              Hay <strong>{{ totalBloqueados }} cargo(s) bloqueado(s)</strong> (Neto excluido:
+              <strong>$ {{ financial(resumenDatos.netoBloqueados) }}</strong>) que no se acreditarán en banco.
+            </span>
+            <v-btn
+              size="x-small"
+              color="error"
+              variant="flat"
+              prepend-icon="mdi-filter-outline"
+              @click="filtroEstado = 'bloqueados'"
+            >
+              Ver solo bloqueados
+            </v-btn>
+          </div>
+        </v-alert>
+
         <!-- Barra de Búsqueda de Cargo y Filtros Rápidos -->
         <v-card class="mb-3 border" rounded="lg" variant="outlined">
           <v-card-text class="py-2 px-3 bg-grey-lighten-5">
@@ -386,7 +501,8 @@ function exportFile() {
           v-model="seleccionados"
           show-select
           return-object
-          :item-value="(item) => item.Orden ?? item.ORDEN ?? item.LIQUIDACIONID"
+          :item-value="obtenerClaveAcreditacion"
+          :row-props="getRowProps"
           class="text-caption border rounded elevation-1"
           hover
           density="compact"
@@ -398,7 +514,7 @@ function exportFile() {
           <!-- Slot Acciones -->
           <template #[`item.acciones`]="{ item }">
             <v-btn
-              v-if="Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1"
+              v-if="esRegistroBloqueado(item)"
               size="x-small"
               color="success"
               variant="tonal"
@@ -427,15 +543,20 @@ function exportFile() {
           <template #[`item.Bloq`]="{ item }">
             <v-chip
               size="x-small"
-              :color="Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1 ? 'error' : 'success'"
-              :variant="Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1 ? 'flat' : 'tonal'"
-              class="font-weight-medium"
+              :color="esRegistroBloqueado(item) ? 'error' : 'success'"
+              :variant="esRegistroBloqueado(item) ? 'flat' : 'tonal'"
+              class="font-weight-bold"
             >
               <v-icon start size="x-small">
-                {{ Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1 ? "mdi-lock" : "mdi-check-circle" }}
+                {{ esRegistroBloqueado(item) ? "mdi-lock" : "mdi-check-circle" }}
               </v-icon>
-              {{ Number(item.Bloq ?? item.BLOQ ?? item.BLOQUEADO) === 1 ? "Bloqueado" : "Activo" }}
+              {{ esRegistroBloqueado(item) ? "Bloqueado" : "Activo" }}
             </v-chip>
+          </template>
+
+          <!-- Slot Repartición -->
+          <template #[`item.Rep`]="{ item }">
+            <span>{{ obtenerReparticionItem(item) || "-" }}</span>
           </template>
 
           <!-- Slot Orden -->
@@ -570,3 +691,15 @@ function exportFile() {
     </v-dialog>
   </v-container>
 </template>
+
+<style scoped>
+.cursor-pointer {
+  cursor: pointer;
+}
+:deep(.fila-bloqueada) {
+  background-color: #ffebee !important;
+}
+:deep(.fila-bloqueada td:first-child) {
+  box-shadow: inset 4px 0 0 #d32f2f;
+}
+</style>

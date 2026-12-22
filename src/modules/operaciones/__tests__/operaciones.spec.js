@@ -4,6 +4,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
 import { createRouter, createMemoryHistory } from "vue-router";
 import { useFilterStore } from "@/stores/filterStore";
+import { registrarBloqueoLocal, limpiarBloqueosLocales } from "@/modules/acreditaciones/utils/estadoBloqueo";
 import OperacionesView from "../views/OperacionesView.vue";
 import OperacionTransformacion from "../components/OperacionTransformacion.vue";
 import OperacionLiquidacion from "../components/OperacionLiquidacion.vue";
@@ -26,6 +27,9 @@ describe("Módulo de Operaciones", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
+    if (typeof window !== "undefined" && window.localStorage?.clear) {
+      window.localStorage.clear();
+    }
 
     mockLeerDatos.mockImplementation(async (url) => {
       if (url.includes("view/periodo")) {
@@ -548,6 +552,56 @@ describe("Módulo de Operaciones", () => {
 
       expect(store.tipoliq).toBe(2);
       expect(store.nroadi).toBe(1);
+    });
+
+    it("advierte antes de generar acreditación sobre cargos bloqueados y tildados sin confirmar según la modalidad Ley", async () => {
+      const ctx = { periodoDMY: "01/04/2025", tipoliq: 1, nroadi: 0 };
+      limpiarBloqueosLocales(ctx);
+      registrarBloqueoLocal(
+        ctx,
+        { REPARTICIONID: 400, ORDEN: 914, APELLIDO: "MOLINA", NOMBRE: "M. AGUSTINA" },
+        0
+      );
+      registrarBloqueoLocal(
+        ctx,
+        { REPARTICIONID: 401, ORDEN: 120, APELLIDO: "GARCIA", NOMBRE: "CARLOS" },
+        1
+      );
+
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: "/acredit", component: { template: "<div>Acreditaciones</div>" } }],
+      });
+
+      const wrapper = mount(OperacionAcreditaciones, {
+        global: { plugins: [router] },
+      });
+      await flushPromises();
+
+      // Simular también un cargo tildado pendiente de confirmar en la tabla hija
+      const bloqueosComp = wrapper.findComponent({ name: "BloqueoLiquidaciones" });
+      if (bloqueosComp.exists()) {
+        bloqueosComp.vm.seleccionados = [{ LIQUIDACIONID: 68121, ORDEN: 924, APELLIDO: "GONZALEZ" }];
+      }
+      await flushPromises();
+
+      // Modalidad Efectivo (esLey = 0) -> solo excluye #914 MOLINA
+      expect(wrapper.vm.bloqueadosModalidadActual).toHaveLength(1);
+      expect(wrapper.vm.bloqueadosModalidadActual[0].orden).toBe(914);
+      expect(wrapper.text()).toContain("Pendiente de confirmar bloqueo");
+      expect(wrapper.text()).toContain("Se excluirán 1 cargo(s) bloqueado(s)");
+      expect(wrapper.text()).toContain("Rep 400 · #914 MOLINA M. AGUSTINA");
+      expect(wrapper.vm.mensajeConfirmacionAcreditacion).toContain("#914 MOLINA");
+      expect(wrapper.vm.mensajeConfirmacionAcreditacion).toContain("1 cargo(s) tildado(s)");
+
+      // Cambiar a Ley Especial (esLey = 1) -> excluye #120 GARCIA
+      wrapper.vm.esLey = 1;
+      await flushPromises();
+      expect(wrapper.vm.bloqueadosModalidadActual).toHaveLength(1);
+      expect(wrapper.vm.bloqueadosModalidadActual[0].orden).toBe(120);
+      expect(wrapper.vm.mensajeConfirmacionAcreditacion).toContain("#120 GARCIA");
+
+      limpiarBloqueosLocales(ctx);
     });
   });
 

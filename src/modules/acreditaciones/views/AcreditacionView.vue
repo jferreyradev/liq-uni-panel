@@ -36,6 +36,21 @@ const tabActiva = ref(
   route.query.tab && route.query.tab !== "bloqueo" ? route.query.tab : "detalle"
 );
 
+const resumenDetalle = ref({
+  total: 0,
+  activos: 0,
+  bloqueados: 0,
+  netoTotal: 0,
+  netoActivos: 0,
+  netoBloqueados: 0,
+});
+
+function onResumenDetalleActualizado(resumen) {
+  if (resumen && typeof resumen === "object") {
+    resumenDetalle.value = resumen;
+  }
+}
+
 // Estados de carga de descargas
 const descargandoResumen = ref(false);
 const descargandoDetalle = ref(false);
@@ -304,6 +319,15 @@ async function onDescargarTodos() {
         <v-tab value="detalle" class="font-weight-medium">
           <v-icon start icon="mdi-table-large" />
           1. Detalle y Excel
+          <v-chip
+            v-if="resumenDetalle.bloqueados > 0"
+            size="x-small"
+            color="error"
+            variant="flat"
+            class="ms-2 font-weight-bold"
+          >
+            {{ resumenDetalle.bloqueados }} bloq.
+          </v-chip>
         </v-tab>
         <v-tab value="resumen" class="font-weight-medium">
           <v-icon start icon="mdi-chart-box-outline" />
@@ -320,7 +344,7 @@ async function onDescargarTodos() {
     <v-window v-model="tabActiva">
       <!-- PESTAÑA 1: DETALLE Y EXCEL -->
       <v-window-item value="detalle">
-        <ResumenAcredDetalle />
+        <ResumenAcredDetalle @resumen-actualizado="onResumenDetalleActualizado" />
       </v-window-item>
 
       <!-- PESTAÑA 2: RESUMEN GENERAL -->
