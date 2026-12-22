@@ -330,6 +330,95 @@ describe("Módulo de Operaciones", () => {
         })
       );
     });
+
+    it("ofrece Todas (0), 400 y 401 para Tafí Viejo y envía Rep: 0, GrupoRep: 1 al elegir Todas", async () => {
+      const filterStore = useFilterStore();
+      filterStore.serverConfig = { IDREP: 400, DESCRIPCION: "MUNICIPALIDAD DE TAFI VIEJO" };
+
+      const wrapper = mount(OperacionLiquidacion);
+      await flushPromises();
+
+      const valoresOpciones = wrapper.vm.opcionesReparticion.map((o) => o.value);
+      expect(valoresOpciones).toEqual([0, 400, 401]);
+      expect(wrapper.vm.repSeleccionada).toBe(0);
+
+      // Por defecto (Todas) debe enviar Rep: 0 y GrupoRep: 1 (no 400)
+      await wrapper.vm.ejecutarLiquidacion();
+      await flushPromises();
+
+      expect(mockEjecutarSP_SinEspera).toHaveBeenLastCalledWith(
+        "sp/liq",
+        expect.objectContaining({
+          Rep: 0,
+          GrupoRep: 1,
+          IdPersona: 0,
+          CargoId: 0,
+        })
+      );
+
+      // Si elige repartición 400 específicamente -> Rep: 400, GrupoRep: 0
+      wrapper.vm.repSeleccionada = 400;
+      await wrapper.vm.ejecutarLiquidacion();
+      await flushPromises();
+
+      expect(mockEjecutarSP_SinEspera).toHaveBeenLastCalledWith(
+        "sp/liq",
+        expect.objectContaining({
+          Rep: 400,
+          GrupoRep: 0,
+        })
+      );
+
+      // Si elige repartición 401 específicamente -> Rep: 401, GrupoRep: 0
+      wrapper.vm.repSeleccionada = 401;
+      await wrapper.vm.ejecutarLiquidacion();
+      await flushPromises();
+
+      expect(mockEjecutarSP_SinEspera).toHaveBeenLastCalledWith(
+        "sp/liq",
+        expect.objectContaining({
+          Rep: 401,
+          GrupoRep: 0,
+        })
+      );
+    });
+
+    it("al buscar cargos con Todas (0) no filtra por ReparticionId 400 y respeta Rep 401 al liquidar", async () => {
+      const filterStore = useFilterStore();
+      filterStore.serverConfig = { IDREP: 400, DESCRIPCION: "MUNICIPALIDAD DE TAFI VIEJO" };
+
+      const wrapper = mount(OperacionLiquidacion);
+      await flushPromises();
+
+      wrapper.vm.formaLiquidarSelected = { name: "Por Cargo", value: 3 };
+      wrapper.vm.busquedaCargoTexto = "75";
+      await wrapper.vm.buscarCargosAvanzada();
+      await flushPromises();
+
+      const ultimaConsulta = mockLeerDatos.mock.calls.findLast(([url]) => url === "view/cargo");
+      expect(ultimaConsulta[1].query.ReparticionId).toBeUndefined();
+
+      wrapper.vm.agregarCargoALista({
+        ID: 601,
+        ORDEN: 75,
+        PERSONAID: 201,
+        REPARTICIONID: 401,
+        PERSONAAPELLIDO: "LOPEZ",
+        PERSONANOMBRE: "MARIA",
+      });
+      await wrapper.vm.ejecutarLiquidacion();
+      await flushPromises();
+
+      expect(mockEjecutarSP_SinEspera).toHaveBeenLastCalledWith(
+        "sp/liq",
+        expect.objectContaining({
+          Rep: 401,
+          GrupoRep: 0,
+          CargoId: 601,
+          IdPersona: 201,
+        })
+      );
+    });
   });
 
   describe("OperacionBoletas", () => {

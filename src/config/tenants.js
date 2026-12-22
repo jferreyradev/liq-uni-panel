@@ -50,7 +50,7 @@ export const TENANTS = [
   {
     id: 'tafiviejo',
     idrep: 400,
-    idreps: [400],
+    idreps: [400, 401],
     cela: '0046',
     name: 'Municipalidad de Tafí Viejo',
     shortName: 'Tafí Viejo',

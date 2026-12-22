@@ -142,6 +142,8 @@ describe('apiService - descargas binarias', () => {
         vCATEGORIA: 18,
         vIDESTADOCARGO: 1,
         vFECHABAJA: null,
+        VTOESCALAFON: null,
+        vOBSERVACION: '  Reactivado sin baja  ',
       })
 
       expect(res.operacionOk).toBe(true)
@@ -157,6 +159,31 @@ describe('apiService - descargas binarias', () => {
       expect(body.ReparticionId).toBe(469)
       expect(body.Orden).toBe(2)
       expect(body.Categoria).toBe(18)
+      expect(body.FechaBaja).toBeNull()
+      expect(body.VtoEscalafon).toBeNull()
+      expect(body.Observacion).toBe('Reactivado sin baja')
+    })
+
+    it('actualizarCargo preserva FechaBaja: null cuando llega con alias FechaBaja/FECHABAJA', async () => {
+      global.fetch.mockResolvedValue({
+        status: 200,
+        ok: true,
+        text: vi.fn().mockResolvedValue(JSON.stringify({ result: { rowsAffected: 1 }, status: 200 })),
+      })
+
+      await actualizarCargo({
+        Id: 105,
+        FechaBaja: null,
+        Observacion: null,
+      })
+
+      const [, init] = global.fetch.mock.calls[0]
+      const body = JSON.parse(init.body)
+      expect(body).toEqual({
+        Id: 105,
+        FechaBaja: null,
+        Observacion: null,
+      })
     })
 
     it('actualizarCargo rechaza si no hay Id de cargo', async () => {

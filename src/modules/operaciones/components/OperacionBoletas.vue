@@ -12,11 +12,11 @@ const emit = defineEmits(["proceso-iniciado"]);
 const router = useRouter();
 
 const filterStore = useFilterStore();
-const repId = computed(() => Number(filterStore.serverIdRep || filterStore.serverConfig?.IDREP) || 0);
-const repNombre = computed(
+const alcanceNombre = computed(
   () =>
-    filterStore.serverDescripcion ||
-    (repId.value ? `Repartición #${repId.value}` : "General (Todas las reparticiones)")
+    filterStore.serverDescripcion
+      ? `${filterStore.serverDescripcion} (Todas las reparticiones)`
+      : "Todas las reparticiones (Todo el municipio)"
 );
 
 const form = ref(null);
@@ -257,10 +257,10 @@ async function ejecutarPublicacion() {
 
           <v-col cols="12" sm="6" md="3">
             <div class="border rounded px-3 py-2 bg-grey-lighten-5 h-100 d-flex flex-column justify-center">
-              <div class="text-caption text-medium-emphasis">Repartición Activa</div>
+              <div class="text-caption text-medium-emphasis">Alcance</div>
               <div class="text-body-2 font-weight-bold text-primary d-flex align-center text-truncate">
                 <v-icon icon="mdi-domain" size="small" class="me-1"></v-icon>
-                {{ repNombre }}
+                {{ alcanceNombre }}
               </div>
             </div>
           </v-col>

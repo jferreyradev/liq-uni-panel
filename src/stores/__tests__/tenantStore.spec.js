@@ -128,8 +128,13 @@ describe('TenantStore and Multi-Tenant Integration', () => {
 
     expect(ok).toBe(true)
     expect(store.activeTenantId).toBe('tafiviejo')
+    expect(store.activeTenant.idreps).toEqual([400, 401])
     expect(store.tenantName).toContain('Tafí Viejo')
     expect(store.isPredeterminedByServer).toBe(true)
+
+    // También reconoce la segunda repartición de Tafí Viejo (401)
+    expect(store.syncWithServerConfig({ IDREP: 401 })).toBe(true)
+    expect(store.activeTenantId).toBe('tafiviejo')
 
     // Respuesta real de Concepción (IDREP 470, CELA 0)
     store.syncWithServerConfig({

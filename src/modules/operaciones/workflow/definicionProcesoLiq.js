@@ -100,7 +100,7 @@ export const PASOS_PROCESO_LIQ = [
     fase: "procesamiento",
     titulo: "Cálculo de Liquidación",
     descripcion:
-      "Ejecuta el cálculo masivo (o por persona / cargo) de haberes, retenciones y netos para la repartición activa.",
+      "Ejecuta el cálculo masivo (todo el municipio o por repartición), por persona o por cargo.",
     icono: "mdi-calculator-variant-outline",
     sp: "sp/liq",
     patronLog: ["LIQ", "LIQUID"],

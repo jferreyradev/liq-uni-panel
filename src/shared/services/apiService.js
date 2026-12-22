@@ -161,19 +161,33 @@ export async function actualizarCargo(cargoData = {}) {
     };
   }
 
-  const rep = cargoData.ReparticionId ?? cargoData.REPARTICIONID ?? cargoData.vIDREP;
-  const ord = cargoData.Orden ?? cargoData.ORDEN ?? cargoData.vORDEN;
-  const af = cargoData.Afiliado ?? cargoData.AFILIADO ?? cargoData.vAFILIADO;
-  const ant = cargoData.Antiguedad ?? cargoData.ANTIGUEDAD ?? cargoData.vANTIG;
-  const vtoEsc = cargoData.VtoEscalafon ?? cargoData.vVTOESC;
-  const te = cargoData.TipoEmpleoId ?? cargoData.TIPOEMPLEOID ?? cargoData.vIDTE;
-  const sr = cargoData.SituacionRevistaId ?? cargoData.SITUACIONREVISTAID ?? cargoData.vIDSITREV;
-  const cat = cargoData.Categoria ?? cargoData.CATEGORIA ?? cargoData.vCATEGORIA;
-  const os = cargoData.TipoObraSocialId ?? cargoData.TIPOOBRASOCIALID ?? cargoData.vIDTIPOOS;
-  const tl = cargoData.TipoLiquidacionId ?? cargoData.TIPOLIQUIDACIONID ?? cargoData.vIDTIPOLIQ;
-  const ec = cargoData.EstadoCargoId ?? cargoData.ESTADOCARGOID ?? cargoData.vIDESTADOCARGO;
-  const fb = cargoData.FechaBaja ?? cargoData.FECHABAJA ?? cargoData.vFECHABAJA;
-  const sal = cargoData.Salario ?? cargoData.SALARIO;
+  const pickDefined = (keys) => {
+    for (const key of keys) {
+      if (cargoData[key] !== undefined) return cargoData[key];
+    }
+    return undefined;
+  };
+
+  const rep = pickDefined(["ReparticionId", "REPARTICIONID", "vIDREP"]);
+  const ord = pickDefined(["Orden", "ORDEN", "vORDEN"]);
+  const af = pickDefined(["Afiliado", "AFILIADO", "vAFILIADO"]);
+  const ant = pickDefined(["Antiguedad", "ANTIGUEDAD", "vANTIG"]);
+  const vtoEsc = pickDefined(["VtoEscalafon", "VTOESCALAFON", "vVTOESC"]);
+  const te = pickDefined(["TipoEmpleoId", "TIPOEMPLEOID", "vIDTE"]);
+  const sr = pickDefined(["SituacionRevistaId", "SITUACIONREVISTAID", "vIDSITREV"]);
+  const cat = pickDefined(["Categoria", "CATEGORIA", "vCATEGORIA"]);
+  const os = pickDefined(["TipoObraSocialId", "TIPOOBRASOCIALID", "vIDTIPOOS"]);
+  const tl = pickDefined(["TipoLiquidacionId", "TIPOLIQUIDACIONID", "vIDTIPOLIQ"]);
+  const ec = pickDefined(["EstadoCargoId", "ESTADOCARGOID", "vIDESTADOCARGO"]);
+  const fb = pickDefined(["FechaBaja", "FECHABAJA", "vFECHABAJA"]);
+  const sal = pickDefined(["Salario", "SALARIO"]);
+  const obs = pickDefined([
+    "Observacion",
+    "OBSERVACION",
+    "observacion",
+    "vOBSERVACION",
+    "vOBSERVACIONES",
+  ]);
 
   const putBody = {
     Id: cargoId,
@@ -190,6 +204,7 @@ export async function actualizarCargo(cargoData = {}) {
     ...(ec !== undefined && ec !== null ? { EstadoCargoId: Number(ec) } : {}),
     ...(fb !== undefined ? { FechaBaja: fb || null } : {}),
     ...(sal !== undefined && sal !== null ? { Salario: Number(sal) } : {}),
+    ...(obs !== undefined ? { Observacion: obs === null ? null : String(obs).trim() } : {}),
   };
 
   const res = await grabarRegistro("cargo", putBody, "PUT");

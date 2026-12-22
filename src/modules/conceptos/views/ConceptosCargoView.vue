@@ -5,7 +5,8 @@ import { useFilterStore } from "@/stores/filterStore";
 import { RepoHeader, ConfirmacionDialog, TooltipButton } from "@/shared/components";
 import { usePII } from "@/composables/usePII";
 import { getVto, getFechaDMY, financial } from "@/utils/formatos";
-import { tipoLiq, estadosCargo, tiposEmpleo, tiposOS, getName } from "@/utils/tipos";
+import { tipoLiq, estadosCargo, tiposEmpleo, tiposOS, reparticiones as reparticionesCatalogo, getName } from "@/utils/tipos";
+import { resolveTenantFromConfig } from "@/config/tenants";
 import { buildSearchValue } from "@/utils/query";
 import { leerDatos, ejecutarSP } from "@/shared/services/apiService";
 import { resolveSpErrorCode, extractSpMessage, SP_OK } from "@/utils/spRespuesta";
@@ -26,9 +27,35 @@ const tipoLiqOpciones = [
   })),
 ];
 const tipoLiqSeleccionado = ref(1); // 1 = Mensual por defecto
+const reparticionSeleccionada = ref(0); // 0 = Todas las reparticiones del municipio (ej. 400 y 401)
 const busquedaTexto = ref("");
 const soloCargosVigentes = ref(true);
 const buscandoCargos = ref(false);
+
+const opcionesReparticion = computed(() => {
+  const repServer = Number(filterStore.serverIdRep || filterStore.serverConfig?.IDREP) || 0;
+  const tenant = resolveTenantFromConfig(filterStore.serverConfig) || tenantStore.activeTenant;
+  const ids = [];
+  if (Array.isArray(tenant?.idreps)) {
+    for (const id of tenant.idreps) {
+      const n = Number(id);
+      if (n > 0 && !ids.includes(n)) ids.push(n);
+    }
+  }
+  if (repServer > 0 && !ids.includes(repServer)) {
+    ids.unshift(repServer);
+  }
+  const items = [{ name: "Todas las reparticiones", value: 0 }];
+  for (const id of ids) {
+    const cat = reparticionesCatalogo.find((r) => Number(r.value) === id);
+    const desc =
+      cat?.name ||
+      (id === repServer && filterStore.serverDescripcion) ||
+      `Repartición #${id}`;
+    items.push({ name: `${id} — ${desc}`, value: id });
+  }
+  return items;
+});
 
 // Cargos y Selección
 const listaCargos = ref([]);
@@ -48,6 +75,7 @@ function normalizarCargo(cargo) {
   const vtoEsc = cargo.VtoEscalafon ?? cargo.VTOESCALAFON;
   const tipoEmpId = cargo.TipoEmpleoId ?? cargo.TIPOEMPLEOID;
   const tipoEmpDesc = cargo.TipoEmpleoDescripcion ?? cargo.TIPOEMPLEODESCRIPCION ?? getName(tiposEmpleo, tipoEmpId) ?? "";
+  const sitRevId = cargo.SituacionRevistaId ?? cargo.SITUACIONREVISTAID;
   const sitRevDesc = cargo.SituacionRevistaDescripcion ?? cargo.SITUACIONREVISTADESCRIPCION ?? "";
   const fechaBaja = cargo.FechaBaja ?? cargo.FECHABAJA;
   const estadoCargoId = cargo.EstadoCargoId ?? cargo.ESTADOCARGOID;
@@ -83,6 +111,8 @@ function normalizarCargo(cargo) {
     TipoEmpleoId: tipoEmpId,
     TIPOEMPLEOID: tipoEmpId,
     TipoEmpleoDescripcion: tipoEmpDesc,
+    SituacionRevistaId: sitRevId,
+    SITUACIONREVISTAID: sitRevId,
     SituacionRevistaDescripcion: sitRevDesc,
     FechaBaja: fechaBaja,
     FECHABAJA: fechaBaja,
@@ -258,9 +288,9 @@ async function cargarCargos() {
       query.TipoLiquidacionId = tipoLiqSeleccionado.value;
     }
 
-    const repActiva = filterStore.serverIdRep || filterStore.serverConfig?.IDREP;
-    if (repActiva) {
-      query.ReparticionId = repActiva;
+    const repFiltro = Number(reparticionSeleccionada.value) || 0;
+    if (repFiltro > 0) {
+      query.ReparticionId = repFiltro;
     }
 
     const q = (busquedaTexto.value || "").trim();
@@ -348,6 +378,10 @@ async function cargarCargosPorPersona(personaId) {
     if (tipoLiqSeleccionado.value && tipoLiqSeleccionado.value !== -1) {
       query.TipoLiquidacionId = tipoLiqSeleccionado.value;
     }
+    const repFiltro = Number(reparticionSeleccionada.value) || 0;
+    if (repFiltro > 0) {
+      query.ReparticionId = repFiltro;
+    }
     const { datos, operacionOk, errmsg } = await leerDatos("view/cargo", { query });
     if (operacionOk && Array.isArray(datos)) {
       if (datos.length > 0) {
@@ -394,6 +428,7 @@ function onTipoLiqChange() {
 
 function limpiarFiltros() {
   busquedaTexto.value = "";
+  reparticionSeleccionada.value = 0;
   soloCargosVigentes.value = true;
   tipoLiqSeleccionado.value = 1;
   cargarCargos();
@@ -863,7 +898,7 @@ onMounted(async () => {
 
       <v-card-text class="pa-3">
         <v-row align="center" dense>
-          <v-col cols="12" md="8" sm="8">
+          <v-col cols="12" md="5" sm="6">
             <v-text-field
               v-model="busquedaTexto"
               label="Buscar por DNI, Apellido u Orden del Cargo"
@@ -877,7 +912,21 @@ onMounted(async () => {
               @keydown.enter="buscarPersonas"
             ></v-text-field>
           </v-col>
-          <v-col cols="12" md="4" sm="4" class="d-flex ga-2">
+          <v-col cols="12" md="3" sm="6">
+            <v-select
+              v-model="reparticionSeleccionada"
+              label="Repartición"
+              :items="opcionesReparticion"
+              item-title="name"
+              item-value="value"
+              prepend-inner-icon="mdi-domain"
+              variant="outlined"
+              density="compact"
+              hide-details
+              @update:model-value="cargarCargos"
+            ></v-select>
+          </v-col>
+          <v-col cols="12" md="4" sm="12" class="d-flex ga-2">
             <v-btn
               color="primary"
               prepend-icon="mdi-magnify"

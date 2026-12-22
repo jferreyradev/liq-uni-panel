@@ -1,22 +1,64 @@
 <script setup>
 import { ref, computed, watch, onMounted } from "vue";
-import { tipoLiq } from "@/utils/tipos";
+import { tipoLiq, reparticiones as reparticionesCatalogo } from "@/utils/tipos";
 import { getVto, getFechaToAPIFromMMYYYY, getVtoActual } from "@/utils/formatos";
 import { rules } from "@/utils/reglasValidacion";
 import { buildSearchValue } from "@/utils/query";
 import { leerDatos, ejecutarSP_SinEspera } from "@/shared/services/apiService";
 import { useFilterStore } from "@/stores/filterStore";
+import { useTenantStore } from "@/stores/tenantStore";
+import { resolveTenantFromConfig } from "@/config/tenants";
 import { ConfirmacionDialog } from "@/shared/components";
 
 const emit = defineEmits(["proceso-iniciado"]);
 
 const filterStore = useFilterStore();
+const tenantStore = useTenantStore();
 const repId = computed(() => Number(filterStore.serverIdRep || filterStore.serverConfig?.IDREP) || 0);
-const repNombre = computed(
-  () =>
-    filterStore.serverDescripcion ||
-    (repId.value ? `Repartición #${repId.value}` : "Todas las reparticiones")
-);
+
+const opcionesReparticion = computed(() => {
+  const tenant = resolveTenantFromConfig(filterStore.serverConfig) || tenantStore.activeTenant;
+  const ids = [];
+  if (Array.isArray(tenant?.idreps)) {
+    for (const id of tenant.idreps) {
+      const n = Number(id);
+      if (n > 0 && !ids.includes(n)) ids.push(n);
+    }
+  }
+  if (repId.value > 0 && !ids.includes(repId.value)) {
+    ids.unshift(repId.value);
+  }
+
+  const items = [{ name: "Todas las reparticiones (Todo el municipio)", value: 0 }];
+  for (const id of ids) {
+    const cat = reparticionesCatalogo.find((r) => Number(r.value) === id);
+    const desc =
+      cat?.name ||
+      (id === repId.value && filterStore.serverDescripcion) ||
+      `Repartición #${id}`;
+    items.push({ name: `${id} — ${desc}`, value: id });
+  }
+  return items;
+});
+
+// Por defecto 0 ("Todas las reparticiones") para abarcar todas las reparticiones del municipio (ej. 400 y 401)
+const repSeleccionada = ref(0);
+
+watch(opcionesReparticion, (opts) => {
+  if (!opts.some((o) => Number(o.value) === Number(repSeleccionada.value))) {
+    repSeleccionada.value = 0;
+  }
+});
+
+const repNombre = computed(() => {
+  const found = opcionesReparticion.value.find(
+    (o) => Number(o.value) === Number(repSeleccionada.value)
+  );
+  if (found) return found.name;
+  return Number(repSeleccionada.value) > 0
+    ? `Repartición #${repSeleccionada.value}`
+    : "Todas las reparticiones";
+});
 
 const form = ref(null);
 const formValido = ref(false);
@@ -24,7 +66,7 @@ const isRunning = ref(false);
 const progresoMensaje = ref("");
 
 const formasLiquidar = [
-  { name: "Liquidación Masiva (Repartición Activa)", value: 1 },
+  { name: "Liquidación Masiva (Todo / Repartición)", value: 1 },
   { name: "Por Persona (Individual o Múltiple)", value: 2 },
   { name: "Por Cargo (Individual o Múltiple)", value: 3 },
 ];
@@ -135,6 +177,7 @@ function agregarCargoALista(c) {
   const cId = c.ID || c.Id;
   const orden = c.ORDEN ?? c.Orden;
   const pId = c.PERSONAID || c.PersonaId || 0;
+  const repCargo = Number(c.REPARTICIONID ?? c.ReparticionId ?? (repSeleccionada.value || repId.value)) || 0;
   const nom =
     c.PERSONAAPELLIDO || c.APELLIDO
       ? `${c.PERSONAAPELLIDO || c.APELLIDO}, ${c.PERSONANOMBRE || c.NOMBRE || ""}`.trim()
@@ -145,8 +188,9 @@ function agregarCargoALista(c) {
       id: cId,
       orden,
       personaId: pId,
+      reparticionId: repCargo,
       nombre: nom,
-      detalle: `Orden: ${orden ?? "—"} (Rep: ${c.REPARTICIONID ?? repId.value}, Cat: ${c.CATEGORIA ?? "—"})`,
+      detalle: `Orden: ${orden ?? "—"} (Rep: ${repCargo || "—"}, Cat: ${c.CATEGORIA ?? "—"})`,
     });
   }
 }
@@ -177,10 +221,11 @@ async function buscarPersonasAvanzada() {
   buscandoPersonasLista.value = true;
   resultadosPersonas.value = [];
   try {
-    // 1. Intentar buscar en view/cargo para acotar a la repartición y al Tipo de Liquidación activo
+    // 1. Intentar buscar en view/cargo para acotar a la repartición seleccionada (si no es Todas) y al Tipo de Liquidación activo
     const queryCargo = { EstadoCargoId: 1 };
-    if (repId.value) {
-      queryCargo.ReparticionId = repId.value;
+    const repFiltro = Number(repSeleccionada.value) || 0;
+    if (repFiltro > 0) {
+      queryCargo.ReparticionId = repFiltro;
     }
     if (tipoLiqSelected.value?.value && tipoLiqSelected.value.value !== -1) {
       queryCargo.TipoLiquidacionId = tipoLiqSelected.value.value;
@@ -261,8 +306,9 @@ async function buscarCargosAvanzada() {
   resultadosCargos.value = [];
   try {
     const query = { EstadoCargoId: 1 };
-    if (repId.value) {
-      query.ReparticionId = repId.value;
+    const repFiltro = Number(repSeleccionada.value) || 0;
+    if (repFiltro > 0) {
+      query.ReparticionId = repFiltro;
     }
     if (tipoLiqSelected.value?.value && tipoLiqSelected.value.value !== -1) {
       query.TipoLiquidacionId = tipoLiqSelected.value.value;
@@ -459,8 +505,8 @@ async function ejecutarLiquidacion() {
   mostrarAlert.value = false;
   progresoMensaje.value = "";
 
-  const repActual = repId.value;
-  const grupoRepActual = repActual ? 0 : 1;
+  const repActual = Number(repSeleccionada.value) || 0;
+  const grupoRepActual = repActual === 0 ? 1 : 0;
   const fechaPeriodo = getFechaToAPIFromMMYYYY(periodo.value);
   const tipoLiqVal = tipoLiqSelected.value.value;
   const grupoAdicionalVal = Number(adicional.value) || 0;
@@ -574,7 +620,7 @@ async function ejecutarLiquidacion() {
           const payload = {
             Periodo: fechaPeriodo,
             GrupoRep: 0,
-            Rep: repActual,
+            Rep: item.reparticionId || repActual || repId.value || 0,
             IdPersona: item.personaId || 0,
             CargoId: Number(item.id),
             TipoLiq: tipoLiqVal,
@@ -607,12 +653,17 @@ async function ejecutarLiquidacion() {
       } else {
         let finalCargoId = Number(cargoId.value) || 0;
         let finalPersonaId = personaId.value || 0;
+        let finalRep =
+          Number(cargoSeleccionado.value?.raw?.REPARTICIONID ?? cargoSeleccionado.value?.raw?.ReparticionId) ||
+          repActual ||
+          repId.value ||
+          0;
 
         // Si el valor ingresado corresponde a un Nro de Orden/Boleta, resolver su ID real en la base de datos
         if (finalCargoId > 0 && finalCargoId <= 99999) {
           try {
             const queryOrd = {
-              ...(repActual ? { ReparticionId: repActual } : {}),
+              ...(repActual > 0 ? { ReparticionId: repActual } : {}),
               Orden: finalCargoId,
               ...(tipoLiqVal && tipoLiqVal !== -1 ? { TipoLiquidacionId: tipoLiqVal } : {}),
             };
@@ -623,6 +674,10 @@ async function ejecutarLiquidacion() {
               if (!finalPersonaId) {
                 finalPersonaId = Number(matched.PERSONAID ?? matched.PersonaId ?? 0);
               }
+              const matchedRep = Number(matched.REPARTICIONID ?? matched.ReparticionId ?? 0);
+              if (matchedRep > 0) {
+                finalRep = matchedRep;
+              }
             }
           } catch {
             // fallback al ID ingresado
@@ -632,7 +687,7 @@ async function ejecutarLiquidacion() {
         const payload = {
           Periodo: fechaPeriodo,
           GrupoRep: 0,
-          Rep: repActual,
+          Rep: finalRep,
           IdPersona: finalPersonaId,
           CargoId: finalCargoId,
           TipoLiq: tipoLiqVal,
@@ -757,20 +812,38 @@ async function ejecutarLiquidacion() {
           </v-col>
         </v-row>
 
-        <!-- Alcance Masivo (1: Por Repartición Activa de Sesión) -->
-        <v-row v-if="formaLiquidarSelected.value === 1">
+        <!-- Selector de Repartición (Todo el municipio = 0, o una repartición específica del municipio) -->
+        <v-row class="mt-0">
           <v-col cols="12">
-            <div class="border rounded px-4 py-3 bg-grey-lighten-5 d-flex align-center justify-space-between flex-wrap ga-2">
-              <div class="d-flex align-center">
-                <v-icon icon="mdi-domain" color="primary" class="me-2"></v-icon>
-                <div>
-                  <div class="text-caption text-medium-emphasis">Repartición fijada por sesión</div>
-                  <div class="text-body-1 font-weight-bold text-primary">{{ repNombre }}</div>
-                </div>
+            <div class="border rounded px-4 py-3 bg-grey-lighten-5 d-flex align-center justify-space-between flex-wrap ga-3">
+              <div class="flex-grow-1" style="min-width: 260px; max-width: 520px;">
+                <v-select
+                  v-model="repSeleccionada"
+                  label="Repartición a Liquidar"
+                  :items="opcionesReparticion"
+                  item-title="name"
+                  item-value="value"
+                  variant="outlined"
+                  density="compact"
+                  prepend-inner-icon="mdi-domain"
+                  hide-details
+                  bg-color="white"
+                ></v-select>
               </div>
-              <v-chip color="primary" variant="tonal" size="small" class="font-weight-medium">
-                ID Rep: {{ repId || 'General' }}
-              </v-chip>
+              <div class="d-flex align-center ga-2 flex-wrap">
+                <v-chip color="primary" variant="tonal" size="small" class="font-weight-medium">
+                  Rep: {{ Number(repSeleccionada) || 0 }}
+                </v-chip>
+                <v-chip
+                  v-if="formaLiquidarSelected.value === 1"
+                  color="secondary"
+                  variant="tonal"
+                  size="small"
+                  class="font-weight-medium"
+                >
+                  GrupoRep: {{ Number(repSeleccionada) === 0 ? 1 : 0 }}
+                </v-chip>
+              </div>
             </div>
           </v-col>
         </v-row>

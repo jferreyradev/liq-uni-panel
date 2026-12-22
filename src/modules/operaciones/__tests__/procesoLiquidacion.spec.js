@@ -292,9 +292,45 @@ describe("Proceso General de Liquidación — definición, evaluador y component
         "sp/cambioPeriodo",
         expect.objectContaining({
           Periodo: expect.any(String),
+          Rep: 0,
+          GrupoRep: 1,
         })
       );
       expect(wrapper.emitted("proceso-iniciado")).toBeTruthy();
+    });
+
+    it("envía Rep: 0 y GrupoRep: 1 por defecto en Tafí Viejo (400/401) y permite filtrar por 401", async () => {
+      const filterStore = useFilterStore();
+      filterStore.serverConfig = { IDREP: 400, DESCRIPCION: "MUNICIPALIDAD DE TAFI VIEJO" };
+
+      const wrapper = mount(OperacionCambioPeriodo);
+      await flushPromises();
+
+      expect(wrapper.vm.opcionesReparticion.map((o) => o.value)).toEqual([0, 400, 401]);
+      expect(wrapper.vm.repSeleccionada).toBe(0);
+
+      await wrapper.vm.ejecutarCambioPeriodo();
+      await flushPromises();
+
+      expect(mockEjecutarSP_SinEspera).toHaveBeenLastCalledWith(
+        "sp/cambioPeriodo",
+        expect.objectContaining({
+          Rep: 0,
+          GrupoRep: 1,
+        })
+      );
+
+      wrapper.vm.repSeleccionada = 401;
+      await wrapper.vm.ejecutarCambioPeriodo();
+      await flushPromises();
+
+      expect(mockEjecutarSP_SinEspera).toHaveBeenLastCalledWith(
+        "sp/cambioPeriodo",
+        expect.objectContaining({
+          Rep: 401,
+          GrupoRep: 0,
+        })
+      );
     });
   });
 

@@ -1,9 +1,12 @@
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, watch, onMounted } from "vue";
 import { getVto, getFechaToAPIFromMMYYYY, getVtoActual } from "@/utils/formatos";
 import { rules } from "@/utils/reglasValidacion";
+import { reparticiones as reparticionesCatalogo } from "@/utils/tipos";
 import { leerDatos, ejecutarSP_SinEspera } from "@/shared/services/apiService";
 import { useFilterStore } from "@/stores/filterStore";
+import { useTenantStore } from "@/stores/tenantStore";
+import { resolveTenantFromConfig } from "@/config/tenants";
 import { ConfirmacionDialog } from "@/shared/components";
 
 /**
@@ -30,12 +33,50 @@ const props = defineProps({
 const emit = defineEmits(["proceso-iniciado", "ir-a-monitor"]);
 
 const filterStore = useFilterStore();
+const tenantStore = useTenantStore();
 const repId = computed(() => Number(filterStore.serverIdRep || filterStore.serverConfig?.IDREP) || 0);
-const repNombre = computed(
-  () =>
-    filterStore.serverDescripcion ||
-    (repId.value ? `Repartición #${repId.value}` : "General (Todas las reparticiones)")
-);
+
+const opcionesReparticion = computed(() => {
+  const tenant = resolveTenantFromConfig(filterStore.serverConfig) || tenantStore.activeTenant;
+  const ids = [];
+  if (Array.isArray(tenant?.idreps)) {
+    for (const id of tenant.idreps) {
+      const n = Number(id);
+      if (n > 0 && !ids.includes(n)) ids.push(n);
+    }
+  }
+  if (repId.value > 0 && !ids.includes(repId.value)) {
+    ids.unshift(repId.value);
+  }
+  const items = [{ name: "Todas las reparticiones (Todo el municipio)", value: 0 }];
+  for (const id of ids) {
+    const cat = reparticionesCatalogo.find((r) => Number(r.value) === id);
+    const desc =
+      cat?.name ||
+      (id === repId.value && filterStore.serverDescripcion) ||
+      `Repartición #${id}`;
+    items.push({ name: `${id} — ${desc}`, value: id });
+  }
+  return items;
+});
+
+const repSeleccionada = ref(0);
+
+watch(opcionesReparticion, (opts) => {
+  if (!opts.some((o) => Number(o.value) === Number(repSeleccionada.value))) {
+    repSeleccionada.value = 0;
+  }
+});
+
+const repNombre = computed(() => {
+  const found = opcionesReparticion.value.find(
+    (o) => Number(o.value) === Number(repSeleccionada.value)
+  );
+  if (found) return found.name;
+  return Number(repSeleccionada.value) > 0
+    ? `Repartición #${repSeleccionada.value}`
+    : "General (Todas las reparticiones)";
+});
 
 const form = ref(null);
 const formValido = ref(false);
@@ -130,10 +171,11 @@ async function ejecutarCambioPeriodo() {
     return;
   }
 
+  const repActual = Number(repSeleccionada.value) || 0;
   const payload = {
     Periodo: fechaPeriodo,
-    GrupoRep: repId.value ? 0 : 1,
-    Rep: repId.value,
+    GrupoRep: repActual === 0 ? 1 : 0,
+    Rep: repActual,
   };
 
   const periodoSolicitado = nuevoPeriodo.value.trim();
@@ -173,6 +215,8 @@ async function ejecutarCambioPeriodo() {
 defineExpose({
   periodoActivo,
   nuevoPeriodo,
+  repSeleccionada,
+  opcionesReparticion,
   cargarPeriodoActivo,
   ejecutarCambioPeriodo,
 });
@@ -280,12 +324,21 @@ defineExpose({
           </v-col>
 
           <v-col cols="12" sm="12" md="6">
-            <div class="border rounded px-3 py-2 bg-grey-lighten-5 h-100 d-flex flex-column justify-center">
-              <div class="text-caption text-medium-emphasis">Repartición Activa</div>
-              <div class="text-body-2 font-weight-bold text-primary d-flex align-center text-truncate">
-                <v-icon icon="mdi-domain" size="small" class="me-1"></v-icon>
-                {{ repNombre }}
-              </div>
+            <div class="d-flex align-center ga-2">
+              <v-select
+                v-model="repSeleccionada"
+                label="Repartición"
+                :items="opcionesReparticion"
+                item-title="name"
+                item-value="value"
+                prepend-inner-icon="mdi-domain"
+                variant="outlined"
+                density="compact"
+                hide-details
+              ></v-select>
+              <v-chip color="primary" variant="tonal" size="small" class="font-weight-medium flex-shrink-0">
+                Rep: {{ Number(repSeleccionada) || 0 }}
+              </v-chip>
             </div>
           </v-col>
         </v-row>

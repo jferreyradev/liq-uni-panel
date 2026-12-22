@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from "vue";
+import { ref, computed, watch } from "vue";
 import { getFechaToAPIFromDDMMYYYY, getFechaDMY } from "@/utils/formatos";
 import {
   reparticiones,
@@ -9,6 +9,7 @@ import {
   estadosCargo,
   sitRev,
 } from "@/utils/tipos";
+import { TENANTS } from "@/config/tenants";
 import { leerDatos, ejecutarSP } from "@/shared/services/apiService";
 import { resolveSpErrorCode, extractSpMessage, SP_OK } from "@/utils/spRespuesta";
 
@@ -84,9 +85,25 @@ const estadoCargoId = ref(null);
 const fechaBaja = ref("");
 const observacion = ref("");
 
+const reparticionesOpciones = computed(() => {
+  const lista = [...reparticiones];
+  if (reparticionId.value != null && !lista.some((r) => r.value === reparticionId.value)) {
+    const tenant = TENANTS.find(
+      (t) =>
+        t.idrep === reparticionId.value ||
+        (Array.isArray(t.idreps) && t.idreps.includes(reparticionId.value))
+    );
+    lista.push({
+      name: tenant ? tenant.name.toUpperCase() : `REPARTICIÓN #${reparticionId.value}`,
+      value: reparticionId.value,
+    });
+  }
+  return lista;
+});
+
 watch(
-  () => props.modelValue,
-  (abierto) => {
+  [() => props.modelValue, () => props.cargo],
+  ([abierto]) => {
     if (abierto && props.cargo) {
       errorMessage.value = "";
       const rawRep = props.cargo.ReparticionId ?? props.cargo.REPARTICIONID;
@@ -138,7 +155,10 @@ async function guardar() {
   if (form.value) {
     const res = await form.value.validate();
     const valid = typeof res === "object" && res !== null ? res.valid : res;
-    if (!valid) return;
+    if (!valid) {
+      errorMessage.value = "Revisá los campos obligatorios o con formato inválido antes de guardar.";
+      return;
+    }
   }
 
   isSubmitting.value = true;
@@ -177,8 +197,10 @@ async function guardar() {
     return;
   }
 
-  const fecBajaApi = fechaBaja.value ? getFechaToAPIFromDDMMYYYY(fechaBaja.value) : null;
-  const vtoEscApi = vtoEscalafon.value ? getFechaToAPIFromDDMMYYYY(vtoEscalafon.value) : null;
+  const fecBajaTrim = fechaBaja.value != null ? String(fechaBaja.value).trim() : "";
+  const vtoEscTrim = vtoEscalafon.value != null ? String(vtoEscalafon.value).trim() : "";
+  const fecBajaApi = fecBajaTrim ? getFechaToAPIFromDDMMYYYY(fecBajaTrim) || null : null;
+  const vtoEscApi = vtoEscTrim ? getFechaToAPIFromDDMMYYYY(vtoEscTrim) || null : null;
 
   const payload = {
     vIDCARGO: Number(cargoId),
@@ -281,7 +303,7 @@ async function guardar() {
               <v-select
                 v-model="reparticionId"
                 label="Repartición *"
-                :items="reparticiones"
+                :items="reparticionesOpciones"
                 item-title="name"
                 item-value="value"
                 variant="outlined"
@@ -350,6 +372,7 @@ async function guardar() {
                 placeholder="DD/MM/AAAA"
                 variant="outlined"
                 density="compact"
+                clearable
                 :rules="[reglaFechaDMY]"
               ></v-text-field>
             </v-col>
@@ -430,8 +453,10 @@ async function guardar() {
                 v-model="fechaBaja"
                 label="Fecha de Baja"
                 placeholder="DD/MM/AAAA"
+                hint="Dejar vacío para limpiar"
                 variant="outlined"
                 density="compact"
+                clearable
                 :rules="[reglaFechaDMY]"
               ></v-text-field>
             </v-col>

@@ -231,6 +231,18 @@ export const reparticiones = [
   {
     name: 'MUNICIPALIDAD DE BURRUYACU',
     value: 484
+  },
+  {
+    name: 'MUNICIPALIDAD DE TAFI VIEJO',
+    value: 400
+  },
+  {
+    name: 'REPARTICION 401 - TAFI VIEJO',
+    value: 401
+  },
+  {
+    name: 'MUNICIPALIDAD DE TRANCAS',
+    value: 500
   }
 ]
 

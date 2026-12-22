@@ -418,6 +418,56 @@ describe("Módulo de Conceptos por Cargo", () => {
       expect(selectTipoEmpleo.props("disabled")).toBe(true);
       expect(selectTipoLiq.props("disabled")).toBe(true);
     });
+
+    it("habilita clearable en Fecha de Baja y envía vFECHABAJA: null al limpiarla (vacía, null o espacios)", async () => {
+      const cargoConBaja = {
+        Id: 503,
+        ReparticionId: 400,
+        Orden: 12,
+        TipoEmpleoId: 1,
+        TipoLiquidacionId: 1,
+        SituacionRevistaId: 1,
+        TipoObraSocialId: 1,
+        EstadoCargoId: 3,
+        FechaBaja: "2026-11-24T03:00:00.000Z",
+        VtoEscalafon: "2026-12-01T03:00:00.000Z",
+      };
+
+      const wrapper = mount(EditarCargoModal, {
+        props: {
+          modelValue: true,
+          cargo: cargoConBaja,
+        },
+      });
+      await flushPromises();
+
+      expect(wrapper.vm.fechaBaja).toBe("24/11/2026");
+
+      const fields = wrapper.findAllComponents({ name: "VTextField" });
+      const fechaBajaField = fields.find((f) => f.props("label") === "Fecha de Baja");
+      const vtoEscField = fields.find((f) => f.props("label") === "Vto. Escalafón");
+      expect(fechaBajaField.props("clearable")).toBe(true);
+      expect(vtoEscField.props("clearable")).toBe(true);
+
+      // Limpiar con espacios o null y reactivar cargo
+      wrapper.vm.estadoCargoId = 1;
+      wrapper.vm.fechaBaja = "   ";
+      wrapper.vm.vtoEscalafon = null;
+      await wrapper.vm.guardar();
+      await flushPromises();
+
+      expect(mockEjecutarSP).toHaveBeenCalledWith(
+        "sp/cargos_spuCargo",
+        expect.objectContaining({
+          vIDCARGO: 503,
+          vIDREP: 400,
+          vIDESTADOCARGO: 1,
+          vFECHABAJA: null,
+          vVTOESC: null,
+        })
+      );
+      expect(wrapper.emitted("cargo-actualizado")).toBeTruthy();
+    });
   });
 
   describe("ConceptoLiqModal", () => {
@@ -746,10 +796,10 @@ describe("Módulo de Conceptos por Cargo", () => {
       );
     });
 
-    it("busca por Orden del cargo cuando el término numérico es <= 6 dígitos con la repartición de sesión", async () => {
+    it("muestra todas las reparticiones (400 y 401) por defecto y filtra ReparticionId solo cuando se selecciona explícitamente", async () => {
       const { useFilterStore } = await import("@/stores/filterStore");
       const filterStore = useFilterStore();
-      filterStore.serverConfig = { IDREP: 400 };
+      filterStore.serverConfig = { IDREP: 400, DESCRIPCION: "MUNICIPALIDAD DE TAFI VIEJO" };
 
       const router = createRouter({
         history: createMemoryHistory(),
@@ -761,16 +811,29 @@ describe("Módulo de Conceptos por Cargo", () => {
       });
       await flushPromises();
 
+      // Por defecto ofrece Todas (0), 400 y 401, y NO impone ReparticionId: 400
+      expect(wrapper.vm.opcionesReparticion.map((o) => o.value)).toEqual([0, 400, 401]);
+      expect(wrapper.vm.reparticionSeleccionada).toBe(0);
+
       wrapper.vm.busquedaTexto = "63";
       await wrapper.vm.cargarCargos();
       await flushPromises();
 
-      expect(mockLeerDatos).toHaveBeenCalledWith(
+      const consultaTodas = mockLeerDatos.mock.calls.findLast(([url]) => url === "view/cargo");
+      expect(consultaTodas[1].query.Orden).toBe("63");
+      expect(consultaTodas[1].query.ReparticionId).toBeUndefined();
+
+      // Si el usuario filtra explícitamente por 401 -> sí envía ReparticionId: 401
+      wrapper.vm.reparticionSeleccionada = 401;
+      await wrapper.vm.cargarCargos();
+      await flushPromises();
+
+      expect(mockLeerDatos).toHaveBeenLastCalledWith(
         "view/cargo",
         expect.objectContaining({
           query: expect.objectContaining({
             Orden: "63",
-            ReparticionId: 400,
+            ReparticionId: 401,
           }),
         })
       );
