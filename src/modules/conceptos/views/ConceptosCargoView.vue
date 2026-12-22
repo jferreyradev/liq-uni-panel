@@ -5,8 +5,9 @@ import { useFilterStore } from "@/stores/filterStore";
 import { RepoHeader, ConfirmacionDialog, TooltipButton } from "@/shared/components";
 import { usePII } from "@/composables/usePII";
 import { getVto, getFechaDMY, financial } from "@/utils/formatos";
-import { tipoLiq, estadosCargo, tiposEmpleo, tiposOS, reparticiones as reparticionesCatalogo, getName } from "@/utils/tipos";
-import { resolveTenantFromConfig } from "@/config/tenants";
+import { tipoLiq, estadosCargo, tiposEmpleo, tiposOS, getName } from "@/utils/tipos";
+import { useEndPoints } from "@/composables/useEndPoints";
+import { getReparticionesMunicipio } from "@/config/tenants";
 import { buildSearchValue } from "@/utils/query";
 import { leerDatos, ejecutarSP } from "@/shared/services/apiService";
 import { resolveSpErrorCode, extractSpMessage, SP_OK } from "@/utils/spRespuesta";
@@ -16,6 +17,7 @@ import EditarCargoModal from "../components/EditarCargoModal.vue";
 
 const tenantStore = useTenantStore();
 const filterStore = useFilterStore();
+const { activeEnvironment } = useEndPoints();
 const { documento } = usePII();
 
 // Filtros y Búsqueda
@@ -32,30 +34,15 @@ const busquedaTexto = ref("");
 const soloCargosVigentes = ref(true);
 const buscandoCargos = ref(false);
 
-const opcionesReparticion = computed(() => {
-  const repServer = Number(filterStore.serverIdRep || filterStore.serverConfig?.IDREP) || 0;
-  const tenant = resolveTenantFromConfig(filterStore.serverConfig) || tenantStore.activeTenant;
-  const ids = [];
-  if (Array.isArray(tenant?.idreps)) {
-    for (const id of tenant.idreps) {
-      const n = Number(id);
-      if (n > 0 && !ids.includes(n)) ids.push(n);
-    }
-  }
-  if (repServer > 0 && !ids.includes(repServer)) {
-    ids.unshift(repServer);
-  }
-  const items = [{ name: "Todas las reparticiones", value: 0 }];
-  for (const id of ids) {
-    const cat = reparticionesCatalogo.find((r) => Number(r.value) === id);
-    const desc =
-      cat?.name ||
-      (id === repServer && filterStore.serverDescripcion) ||
-      `Repartición #${id}`;
-    items.push({ name: `${id} — ${desc}`, value: id });
-  }
-  return items;
-});
+const opcionesReparticion = computed(() =>
+  getReparticionesMunicipio({
+    serverConfig: filterStore.serverConfig,
+    activeEnvironment: activeEnvironment.value,
+    activeTenant: tenantStore.activeTenant,
+    includeAll: true,
+    allLabel: "Todas las reparticiones",
+  })
+);
 
 // Cargos y Selección
 const listaCargos = ref([]);

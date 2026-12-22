@@ -1,45 +1,32 @@
 <script setup>
 import { ref, computed, watch, onMounted } from "vue";
-import { tipoLiq, reparticiones as reparticionesCatalogo } from "@/utils/tipos";
+import { tipoLiq } from "@/utils/tipos";
 import { getVto, getFechaToAPIFromMMYYYY, getVtoActual } from "@/utils/formatos";
 import { rules } from "@/utils/reglasValidacion";
 import { buildSearchValue } from "@/utils/query";
 import { leerDatos, ejecutarSP_SinEspera } from "@/shared/services/apiService";
 import { useFilterStore } from "@/stores/filterStore";
 import { useTenantStore } from "@/stores/tenantStore";
-import { resolveTenantFromConfig } from "@/config/tenants";
+import { useEndPoints } from "@/composables/useEndPoints";
+import { getReparticionesMunicipio } from "@/config/tenants";
 import { ConfirmacionDialog } from "@/shared/components";
 
 const emit = defineEmits(["proceso-iniciado"]);
 
 const filterStore = useFilterStore();
 const tenantStore = useTenantStore();
+const { activeEnvironment } = useEndPoints();
 const repId = computed(() => Number(filterStore.serverIdRep || filterStore.serverConfig?.IDREP) || 0);
 
-const opcionesReparticion = computed(() => {
-  const tenant = resolveTenantFromConfig(filterStore.serverConfig) || tenantStore.activeTenant;
-  const ids = [];
-  if (Array.isArray(tenant?.idreps)) {
-    for (const id of tenant.idreps) {
-      const n = Number(id);
-      if (n > 0 && !ids.includes(n)) ids.push(n);
-    }
-  }
-  if (repId.value > 0 && !ids.includes(repId.value)) {
-    ids.unshift(repId.value);
-  }
-
-  const items = [{ name: "Todas las reparticiones (Todo el municipio)", value: 0 }];
-  for (const id of ids) {
-    const cat = reparticionesCatalogo.find((r) => Number(r.value) === id);
-    const desc =
-      cat?.name ||
-      (id === repId.value && filterStore.serverDescripcion) ||
-      `Repartición #${id}`;
-    items.push({ name: `${id} — ${desc}`, value: id });
-  }
-  return items;
-});
+const opcionesReparticion = computed(() =>
+  getReparticionesMunicipio({
+    serverConfig: filterStore.serverConfig,
+    activeEnvironment: activeEnvironment.value,
+    activeTenant: tenantStore.activeTenant,
+    includeAll: true,
+    allLabel: "Todas las reparticiones (Todo el municipio)",
+  })
+);
 
 // Por defecto 0 ("Todas las reparticiones") para abarcar todas las reparticiones del municipio (ej. 400 y 401)
 const repSeleccionada = ref(0);

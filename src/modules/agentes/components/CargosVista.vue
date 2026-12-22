@@ -1,9 +1,8 @@
 <script setup>
-import { ref } from "vue";
+import { ref, computed } from "vue";
 import { getFechaToAPIFromDDMMYYYY, getFechaDMY } from "@/utils/formatos";
 import { rules } from "@/utils/reglasValidacion";
 import {
-  reparticiones,
   tiposEmpleo,
   tipoLiq,
   tiposOS,
@@ -11,6 +10,14 @@ import {
   sitRev,
   getObjetList,
 } from "@/utils/tipos";
+import { getReparticionesMunicipio } from "@/config/tenants";
+import { useFilterStore } from "@/stores/filterStore";
+import { useTenantStore } from "@/stores/tenantStore";
+import { useEndPoints } from "@/composables/useEndPoints";
+
+const filterStore = useFilterStore();
+const tenantStore = useTenantStore();
+const { activeEnvironment } = useEndPoints();
 
 const props = defineProps(["Registro", "cerrar", "funcion", "soloLectura"]);
 let registroOrigen = props.Registro;
@@ -23,7 +30,17 @@ const formOK = ref(false);
 const fechaBaja = ref(null);
 const vtoEscalafon = ref(null);
 
-const reparticionSelected = ref(reparticiones[0]);
+const reparticionesOpciones = computed(() =>
+  getReparticionesMunicipio({
+    serverConfig: filterStore.serverConfig,
+    activeEnvironment: activeEnvironment.value,
+    activeTenant: tenantStore.activeTenant,
+    includeAll: false,
+    extraRepId: registroOrigen?.REPARTICIONID,
+  })
+);
+
+const reparticionSelected = ref(reparticionesOpciones.value[0] || null);
 const tipoEmpleoSelected = ref(tiposEmpleo[0]);
 const tipoLiqSelected = ref(tipoLiq[0]);
 const tipoOSSelected = ref(tiposOS[0]);
@@ -48,7 +65,7 @@ if (registroOrigen) {
   fechaBaja.value = getFechaDMY(registroActual.value.FECHABAJA);
   vtoEscalafon.value = getFechaDMY(registroActual.value.VTOESCALAFON);
   reparticionSelected.value = getObjetList(
-    reparticiones,
+    reparticionesOpciones.value,
     registroOrigen.REPARTICIONID,
   );
   tipoEmpleoSelected.value = getObjetList(
@@ -206,7 +223,7 @@ function validarRegistro() {
                 <v-select
                   v-model="reparticionSelected"
                   label="Reparticion"
-                  :items="reparticiones"
+                  :items="reparticionesOpciones"
                   item-title="name"
                   item-value="value"
                   return-object

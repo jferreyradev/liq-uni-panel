@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useTenantStore } from '../tenantStore'
 import { useEndPoints } from '@/composables/useEndPoints'
+import { getReparticionesMunicipio } from '@/config/tenants'
 
 describe('TenantStore and Multi-Tenant Integration', () => {
   beforeEach(() => {
@@ -162,6 +163,43 @@ describe('TenantStore and Multi-Tenant Integration', () => {
       IDREP: 500
     })
     expect(store.activeTenantId).toBe('trancas')
+  })
+
+  it('getReparticionesMunicipio devuelve únicamente las reparticiones del servidor/municipio conectado', () => {
+    const store = useTenantStore()
+
+    // Tafí Viejo -> solo 400 y 401
+    const tv = getReparticionesMunicipio({
+      serverConfig: { IDREP: 400, DESCRIPCION: 'MUNICIPALIDAD DE TAFI VIEJO' },
+      activeTenant: store.activeTenant,
+      includeAll: true
+    })
+    expect(tv.map((r) => r.value)).toEqual([0, 400, 401])
+
+    // Concepción -> solo 470 y 469
+    const conc = getReparticionesMunicipio({
+      serverConfig: { IDREP: 470, DESCRIPCION: 'MUNICIPALIDAD DE CONCEPCION' },
+      activeTenant: store.activeTenant,
+      includeAll: false
+    })
+    expect(conc.map((r) => r.value)).toEqual([470, 469])
+
+    // IDREP no catalogado -> solo ese IDREP (nunca mezcla Concepción)
+    const otro = getReparticionesMunicipio({
+      serverConfig: { IDREP: 777, DESCRIPCION: 'MUNI NUEVA' },
+      activeTenant: store.activeTenant,
+      includeAll: false
+    })
+    expect(otro.map((r) => r.value)).toEqual([777])
+
+    // Sin serverConfig aún, pero conectado a api-tv -> solo 400 y 401
+    const porEnv = getReparticionesMunicipio({
+      serverConfig: {},
+      activeEnvironment: { id: 'rpi-tv', url: 'https://api-tv.liqsysonline.com' },
+      activeTenant: store.activeTenant,
+      includeAll: false
+    })
+    expect(porEnv.map((r) => r.value)).toEqual([400, 401])
   })
 })
 

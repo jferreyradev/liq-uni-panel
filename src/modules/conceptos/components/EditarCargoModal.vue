@@ -2,16 +2,22 @@
 import { ref, computed, watch } from "vue";
 import { getFechaToAPIFromDDMMYYYY, getFechaDMY } from "@/utils/formatos";
 import {
-  reparticiones,
   tiposEmpleo,
   tipoLiq,
   tiposOS,
   estadosCargo,
   sitRev,
 } from "@/utils/tipos";
-import { TENANTS } from "@/config/tenants";
+import { getReparticionesMunicipio } from "@/config/tenants";
+import { useFilterStore } from "@/stores/filterStore";
+import { useTenantStore } from "@/stores/tenantStore";
+import { useEndPoints } from "@/composables/useEndPoints";
 import { leerDatos, ejecutarSP } from "@/shared/services/apiService";
 import { resolveSpErrorCode, extractSpMessage, SP_OK } from "@/utils/spRespuesta";
+
+const filterStore = useFilterStore();
+const tenantStore = useTenantStore();
+const { activeEnvironment } = useEndPoints();
 
 const props = defineProps({
   modelValue: {
@@ -85,21 +91,15 @@ const estadoCargoId = ref(null);
 const fechaBaja = ref("");
 const observacion = ref("");
 
-const reparticionesOpciones = computed(() => {
-  const lista = [...reparticiones];
-  if (reparticionId.value != null && !lista.some((r) => r.value === reparticionId.value)) {
-    const tenant = TENANTS.find(
-      (t) =>
-        t.idrep === reparticionId.value ||
-        (Array.isArray(t.idreps) && t.idreps.includes(reparticionId.value))
-    );
-    lista.push({
-      name: tenant ? tenant.name.toUpperCase() : `REPARTICIÓN #${reparticionId.value}`,
-      value: reparticionId.value,
-    });
-  }
-  return lista;
-});
+const reparticionesOpciones = computed(() =>
+  getReparticionesMunicipio({
+    serverConfig: filterStore.serverConfig,
+    activeEnvironment: activeEnvironment.value,
+    activeTenant: tenantStore.activeTenant,
+    includeAll: false,
+    extraRepId: reparticionId.value,
+  })
+);
 
 watch(
   [() => props.modelValue, () => props.cargo],

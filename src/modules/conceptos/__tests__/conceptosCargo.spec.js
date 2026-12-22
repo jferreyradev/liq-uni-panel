@@ -420,6 +420,10 @@ describe("Módulo de Conceptos por Cargo", () => {
     });
 
     it("habilita clearable en Fecha de Baja y envía vFECHABAJA: null al limpiarla (vacía, null o espacios)", async () => {
+      const { useFilterStore } = await import("@/stores/filterStore");
+      const filterStore = useFilterStore();
+      filterStore.serverConfig = { IDREP: 400, DESCRIPCION: "MUNICIPALIDAD DE TAFI VIEJO" };
+
       const cargoConBaja = {
         Id: 503,
         ReparticionId: 400,
@@ -442,6 +446,8 @@ describe("Módulo de Conceptos por Cargo", () => {
       await flushPromises();
 
       expect(wrapper.vm.fechaBaja).toBe("24/11/2026");
+      // Solo muestra las reparticiones del municipio conectado (Tafí Viejo: 400 y 401)
+      expect(wrapper.vm.reparticionesOpciones.map((r) => r.value)).toEqual([400, 401]);
 
       const fields = wrapper.findAllComponents({ name: "VTextField" });
       const fechaBajaField = fields.find((f) => f.props("label") === "Fecha de Baja");

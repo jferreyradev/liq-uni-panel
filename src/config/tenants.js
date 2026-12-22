@@ -167,3 +167,83 @@ export function resolveTenantFromEnvironment(envObj) {
 
   return null
 }
+
+export const REPARTICION_LABELS = {
+  400: 'MUNICIPALIDAD DE TAFI VIEJO',
+  401: 'REPARTICION 401 - TAFI VIEJO',
+  469: 'HCD CONCEPCION',
+  470: 'MUNICIPALIDAD DE CONCEPCION',
+  484: 'MUNICIPALIDAD DE BURRUYACU',
+  500: 'MUNICIPALIDAD DE TRANCAS'
+}
+
+/**
+ * Devuelve únicamente las reparticiones pertenecientes al servidor/municipio conectado.
+ *
+ * Prioridad de resolución:
+ * 1. `serverConfig` (`view/configServer`): si coincide con un municipio conocido usa sus `idreps`;
+ *    si trae un `IDREP` no catalogado usa únicamente ese `IDREP` (sin mezclar otros municipios).
+ * 2. `activeEnvironment`: infiere el municipio desde el servidor API seleccionado (ej. `api-tv`).
+ * 3. `activeTenant`: fallback al tenant activo del store.
+ *
+ * @param {Object} [options]
+ * @param {Record<string, any>|null} [options.serverConfig]
+ * @param {{id?: string, nombre?: string, url?: string}|null} [options.activeEnvironment]
+ * @param {typeof TENANTS[0]|null} [options.activeTenant]
+ * @param {boolean} [options.includeAll=false]
+ * @param {string} [options.allLabel='Todas las reparticiones']
+ * @param {number|string|null} [options.extraRepId=null]
+ * @returns {Array<{name: string, value: number}>}
+ */
+export function getReparticionesMunicipio({
+  serverConfig = null,
+  activeEnvironment = null,
+  activeTenant = null,
+  includeAll = false,
+  allLabel = 'Todas las reparticiones',
+  extraRepId = null
+} = {}) {
+  const serverRepId = Number(serverConfig?.IDREP || serverConfig?.IdRep) || 0
+  const serverDesc = String(serverConfig?.DESCRIPCION || serverConfig?.Descripcion || '').trim()
+
+  const tenantFromServer = resolveTenantFromConfig(serverConfig)
+  const ids = []
+
+  if (tenantFromServer) {
+    if (Array.isArray(tenantFromServer.idreps)) {
+      for (const id of tenantFromServer.idreps) {
+        const n = Number(id)
+        if (n > 0 && !ids.includes(n)) ids.push(n)
+      }
+    }
+    if (serverRepId > 0 && !ids.includes(serverRepId)) {
+      ids.unshift(serverRepId)
+    }
+  } else if (serverRepId > 0) {
+    ids.push(serverRepId)
+  } else {
+    const tenantFallback = resolveTenantFromEnvironment(activeEnvironment) || activeTenant
+    if (Array.isArray(tenantFallback?.idreps)) {
+      for (const id of tenantFallback.idreps) {
+        const n = Number(id)
+        if (n > 0 && !ids.includes(n)) ids.push(n)
+      }
+    }
+  }
+
+  const extra = Number(extraRepId) || 0
+  if (extra > 0 && !ids.includes(extra)) {
+    ids.push(extra)
+  }
+
+  const items = includeAll ? [{ name: allLabel, value: 0 }] : []
+  for (const id of ids) {
+    const desc =
+      REPARTICION_LABELS[id] ||
+      (id === serverRepId && serverDesc) ||
+      `Repartición #${id}`
+    items.push({ name: `${id} — ${desc}`, value: id })
+  }
+
+  return items
+}
