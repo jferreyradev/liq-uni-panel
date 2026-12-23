@@ -488,7 +488,62 @@ describe("Módulo de Operaciones", () => {
   });
 
   describe("OperacionAcreditaciones", () => {
-    it("invoca sp/generaArchivoAcred con [vPERIODO, vIDTIPOLIQ, vIDGRUPOADI, vLEY] al confirmar", async () => {
+    function mockCuentasValidadas({ cbu = "2850600140081000535857", neto = 150000 } = {}) {
+      mockLeerDatos.mockImplementation(async (url) => {
+        if (url.includes("view/periodo")) {
+          return { operacionOk: true, datos: [{ PERIODO: "2025-04-01" }] };
+        }
+        if (url.startsWith("view/liq")) {
+          return {
+            operacionOk: true,
+            datos: [
+              {
+                PERSONAID: 99,
+                DOCUMENTO: "20123456",
+                APELLIDO: "PEREZ",
+                NOMBRE: "JUAN",
+                REPARTICIONID: 400,
+                ORDEN: 10,
+                NETO: neto,
+              },
+            ],
+          };
+        }
+        if (url === "persona") {
+          return {
+            operacionOk: true,
+            datos: [{ ID: 99, DOCUMENTO: "20123456", CBU: cbu }],
+          };
+        }
+        return { operacionOk: true, datos: [] };
+      });
+    }
+
+    it("bloquea la generación de acreditaciones si las cuentas no están validadas o hay CBU inválido", async () => {
+      mockCuentasValidadas({ cbu: "" });
+
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: "/acredit", component: { template: "<div>Acreditaciones</div>" } }],
+      });
+
+      const wrapper = mount(OperacionAcreditaciones, {
+        global: { plugins: [router] },
+      });
+      await flushPromises();
+
+      expect(wrapper.text()).toContain("Acreditación bloqueada — cuentas sin validar");
+      expect(wrapper.vm.puedeGenerarAcreditacion).toBe(false);
+
+      await wrapper.vm.ejecutarAcreditacion();
+      await flushPromises();
+
+      expect(mockEjecutarSP_SinEspera).not.toHaveBeenCalled();
+    });
+
+    it("invoca sp/generaArchivoAcred con [vPERIODO, vIDTIPOLIQ, vIDGRUPOADI, vLEY] cuando las cuentas están validadas", async () => {
+      mockCuentasValidadas();
+
       const router = createRouter({
         history: createMemoryHistory(),
         routes: [{ path: "/acredit", component: { template: "<div>Acreditaciones</div>" } }],
@@ -500,6 +555,9 @@ describe("Módulo de Operaciones", () => {
       await flushPromises();
 
       expect(wrapper.text()).toContain("Generación de Archivo de Acreditaciones");
+      expect(wrapper.text()).toContain("Cuentas bancarias y netos validados");
+      expect(wrapper.vm.puedeGenerarAcreditacion).toBe(true);
+
       await wrapper.vm.ejecutarAcreditacion();
       await flushPromises();
 
@@ -513,6 +571,42 @@ describe("Módulo de Operaciones", () => {
         })
       );
       expect(wrapper.emitted("proceso-iniciado")).toBeTruthy();
+    });
+
+    it("permite continuar ante NETO < 0 únicamente con consentimiento explícito cuando las cuentas están validadas", async () => {
+      mockCuentasValidadas({ neto: -4500 });
+
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: "/acredit", component: { template: "<div>Acreditaciones</div>" } }],
+      });
+
+      const wrapper = mount(OperacionAcreditaciones, {
+        global: { plugins: [router] },
+      });
+      await flushPromises();
+
+      expect(wrapper.text()).toContain("advertencia de NETO < 0");
+      expect(wrapper.vm.puedeGenerarAcreditacion).toBe(false);
+
+      // Sin consentimiento bloquea la ejecución
+      await wrapper.vm.ejecutarAcreditacion();
+      await flushPromises();
+      expect(mockEjecutarSP_SinEspera).not.toHaveBeenCalled();
+
+      // Con consentimiento explícito permite generar y deja constancia en el mensaje de confirmación
+      wrapper.vm.consienteNetosNegativos = true;
+      await flushPromises();
+      expect(wrapper.vm.puedeGenerarAcreditacion).toBe(true);
+      expect(wrapper.vm.mensajeConfirmacionAcreditacion).toContain("Consentimiento registrado");
+      expect(wrapper.vm.mensajeConfirmacionAcreditacion).toContain("NETO < 0");
+
+      await wrapper.vm.ejecutarAcreditacion();
+      await flushPromises();
+      expect(mockEjecutarSP_SinEspera).toHaveBeenCalledWith(
+        "sp/generaArchivoAcred",
+        expect.objectContaining({ vIDTIPOLIQ: 1, vLEY: 0 })
+      );
     });
 
     it("incluye el panel de Bloqueo de Liquidaciones y sincroniza los filtros con filterStore", async () => {

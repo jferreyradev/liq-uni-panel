@@ -7,6 +7,8 @@ import { getVto, getFechaToAPIFromMMYYYY, getVtoActual } from "@/utils/formatos"
 import { rules } from "@/utils/reglasValidacion";
 import { leerDatos, ejecutarSP_SinEspera } from "@/shared/services/apiService";
 import { ConfirmacionDialog } from "@/shared/components";
+import { ValidacionesDialog } from "@/modules/validaciones";
+import { useValidacionPreAcreditacion } from "../composables/useValidacionPreAcreditacion";
 import BloqueoLiquidaciones from "./BloqueoLiquidaciones.vue";
 
 const emit = defineEmits(["proceso-iniciado"]);
@@ -57,12 +59,75 @@ const bloqueadosModalidadActual = computed(() => {
     : lista.filter((c) => c.efectivo);
 });
 
+const {
+  validando: validandoCuentas,
+  validado: validacionEjecutada,
+  errorConsulta: errorValidacionCuentas,
+  ultimaValidacion,
+  totalLiquidaciones,
+  totalAcreditables,
+  totalBloqueadosOmitidos,
+  totalCbusInvalidos,
+  totalNetosNegativos,
+  totalHallazgos,
+  resultadosValidacion,
+  consienteNetosNegativos,
+  cuentasValidas,
+  tieneNetosNegativos,
+  puedeGenerar: puedeGenerarAcreditacion,
+  revalidar: revalidarCuentas,
+} = useValidacionPreAcreditacion({
+  obtenerContexto: () => ({
+    periodo: periodo.value,
+    tipoliq: tipoLiqSelected.value?.value ?? 1,
+    nroadi: adicional.value,
+    esLey: esLey.value,
+    clavesBloqueadas: bloqueadosModalidadActual.value.map((c) => c.key),
+    serverIdRep: store.serverIdRep,
+  }),
+});
+
+const mostrarDialogoValidaciones = ref(false);
+const codigoReglaDialogo = ref(null);
+
+function abrirDetalleValidaciones(codigo = null) {
+  codigoReglaDialogo.value = codigo;
+  mostrarDialogoValidaciones.value = true;
+}
+
+function obtenerMotivoBloqueoGeneracion() {
+  if (validandoCuentas.value) {
+    return "Aguarde a que finalice la validación de cuentas bancarias y netos.";
+  }
+  if (errorValidacionCuentas.value) {
+    return `No se pudo completar la validación de cuentas bancarias: ${errorValidacionCuentas.value}`;
+  }
+  if (!validacionEjecutada.value) {
+    return "Debe validar las cuentas bancarias antes de generar la acreditación.";
+  }
+  if (totalLiquidaciones.value === 0) {
+    return `No existen liquidaciones calculadas para el período ${periodo.value} (${tipoLiqSelected.value.name}).`;
+  }
+  if (totalCbusInvalidos.value > 0) {
+    return `No se puede generar la acreditación: existen ${totalCbusInvalidos.value} cuenta(s) bancaria(s) sin CBU o con CBU inválido.`;
+  }
+  if (tieneNetosNegativos.value && !consienteNetosNegativos.value) {
+    return `Existen ${totalNetosNegativos.value} cargo(s) con NETO < 0. Revise el detalle y marque el consentimiento explícito para continuar.`;
+  }
+  return "";
+}
+
 const mensajeConfirmacionAcreditacion = computed(() => {
   const modalidad = Number(esLey.value) === 1 ? "Ley Especial (1)" : "Efectivo (0)";
   const base = `¿Desea generar el archivo de acreditación bancaria para el período ${periodo.value} (${tipoLiqSelected.value.name}, ${modalidad})?`;
   const excluidos = bloqueadosModalidadActual.value;
   const pendientes = resumenBloqueos.value?.seleccionadosCount || 0;
   const extras = [];
+  if (tieneNetosNegativos.value && consienteNetosNegativos.value) {
+    extras.push(
+      `Consentimiento registrado: autoriza continuar existiendo ${totalNetosNegativos.value} cargo(s) con NETO < 0.`
+    );
+  }
   if (excluidos.length > 0) {
     const detalle = excluidos
       .slice(0, 6)
@@ -162,10 +227,24 @@ watch(
 async function solicitarConfirmacion() {
   const { valid } = await form.value.validate();
   if (!valid) return;
+  if (!puedeGenerarAcreditacion.value) {
+    alertTipo.value = totalCbusInvalidos.value > 0 || errorValidacionCuentas.value ? "error" : "warning";
+    alertMensaje.value = obtenerMotivoBloqueoGeneracion();
+    mostrarAlert.value = true;
+    return;
+  }
   mostrarConfirmacion.value = true;
 }
 
 async function ejecutarAcreditacion() {
+  if (!puedeGenerarAcreditacion.value) {
+    mostrarConfirmacion.value = false;
+    alertTipo.value = totalCbusInvalidos.value > 0 || errorValidacionCuentas.value ? "error" : "warning";
+    alertMensaje.value = obtenerMotivoBloqueoGeneracion();
+    mostrarAlert.value = true;
+    return;
+  }
+
   mostrarConfirmacion.value = false;
   isRunning.value = true;
   mostrarAlert.value = false;
@@ -298,6 +377,183 @@ async function ejecutarAcreditacion() {
 
         <v-divider class="my-3"></v-divider>
 
+        <!-- Control obligatorio previo: validación de cuentas bancarias (CBU) y NETO < 0 -->
+        <div class="mb-3">
+          <div
+            v-if="validandoCuentas"
+            class="d-flex align-center text-caption text-medium-emphasis py-1"
+          >
+            <v-progress-circular indeterminate size="16" width="2" color="primary" class="me-2" />
+            Validando cuentas bancarias (CBU) y netos negativos para {{ periodo }}...
+          </div>
+
+          <v-alert
+            v-else-if="errorValidacionCuentas"
+            type="error"
+            variant="tonal"
+            density="compact"
+            icon="mdi-shield-alert-outline"
+            class="text-caption mb-0"
+          >
+            <div class="d-flex align-center justify-space-between flex-wrap ga-2">
+              <div>
+                <strong>No se pudieron validar las cuentas bancarias:</strong>
+                {{ errorValidacionCuentas }}
+              </div>
+              <v-btn
+                size="x-small"
+                color="error"
+                variant="flat"
+                prepend-icon="mdi-refresh"
+                @click="revalidarCuentas"
+              >
+                Revalidar Cuentas
+              </v-btn>
+            </div>
+          </v-alert>
+
+          <v-alert
+            v-else-if="validacionEjecutada && totalLiquidaciones === 0"
+            type="warning"
+            variant="tonal"
+            density="compact"
+            icon="mdi-alert-circle-outline"
+            class="text-caption mb-0"
+          >
+            <div class="d-flex align-center justify-space-between flex-wrap ga-2">
+              <div>
+                <strong>Sin liquidaciones calculadas para {{ periodo }} ({{ tipoLiqSelected.name }}):</strong>
+                Debe existir una liquidación calculada con cuentas validadas para habilitar la acreditación.
+              </div>
+              <v-btn
+                size="x-small"
+                color="warning"
+                variant="flat"
+                prepend-icon="mdi-refresh"
+                @click="revalidarCuentas"
+              >
+                Revalidar
+              </v-btn>
+            </div>
+          </v-alert>
+
+          <v-alert
+            v-else-if="validacionEjecutada && totalCbusInvalidos > 0"
+            type="error"
+            variant="tonal"
+            density="compact"
+            icon="mdi-bank-remove"
+            class="text-caption mb-0"
+          >
+            <div class="d-flex align-center justify-space-between flex-wrap ga-2">
+              <div>
+                <strong>Acreditación bloqueada — cuentas sin validar:</strong>
+                se detectaron <strong>{{ totalCbusInvalidos }} cargo(s)</strong> acreditable(s) sin CBU o con CBU inválido.
+                <span v-if="totalNetosNegativos > 0">
+                  Además existen <strong>{{ totalNetosNegativos }} cargo(s) con NETO &lt; 0</strong>.
+                </span>
+                Corregí los CBU en Agentes o bloqueá los cargos en la tabla de abajo y revalidá.
+              </div>
+              <div class="d-flex align-center ga-1 flex-wrap">
+                <v-btn
+                  size="x-small"
+                  color="error"
+                  variant="flat"
+                  prepend-icon="mdi-eye"
+                  @click="abrirDetalleValidaciones(null)"
+                >
+                  Ver Detalle ({{ totalHallazgos }})
+                </v-btn>
+                <v-btn
+                  size="x-small"
+                  color="error"
+                  variant="outlined"
+                  prepend-icon="mdi-refresh"
+                  @click="revalidarCuentas"
+                >
+                  Revalidar
+                </v-btn>
+              </div>
+            </div>
+          </v-alert>
+
+          <v-alert
+            v-else-if="cuentasValidas && tieneNetosNegativos"
+            type="warning"
+            variant="tonal"
+            density="compact"
+            icon="mdi-alert"
+            class="text-caption mb-0"
+          >
+            <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-2">
+              <div>
+                <strong>Cuentas bancarias (CBU) validadas ({{ totalAcreditables }} acreditables), con advertencia de NETO &lt; 0:</strong>
+                se detectaron <strong>{{ totalNetosNegativos }} cargo(s) con importe neto negativo</strong>.
+                Para continuar sin corregirlos debés otorgar consentimiento explícito.
+              </div>
+              <div class="d-flex align-center ga-1 flex-wrap">
+                <v-btn
+                  size="x-small"
+                  color="warning"
+                  variant="flat"
+                  prepend-icon="mdi-eye"
+                  @click="abrirDetalleValidaciones('VAL-001')"
+                >
+                  Ver Netos Negativos ({{ totalNetosNegativos }})
+                </v-btn>
+                <v-btn
+                  size="x-small"
+                  color="warning"
+                  variant="outlined"
+                  prepend-icon="mdi-refresh"
+                  @click="revalidarCuentas"
+                >
+                  Revalidar
+                </v-btn>
+              </div>
+            </div>
+            <v-checkbox
+              v-model="consienteNetosNegativos"
+              density="compact"
+              hide-details
+              color="warning"
+              class="mt-1"
+              :label="`Confirmo que revisé los ${totalNetosNegativos} cargo(s) con NETO < 0 y autorizo generar la acreditación de todas formas`"
+            />
+          </v-alert>
+
+          <v-alert
+            v-else-if="cuentasValidas"
+            type="success"
+            variant="tonal"
+            density="compact"
+            icon="mdi-shield-check"
+            class="text-caption mb-0"
+          >
+            <div class="d-flex align-center justify-space-between flex-wrap ga-2">
+              <div>
+                <strong>Cuentas bancarias y netos validados:</strong>
+                {{ totalAcreditables }} cargo(s) acreditable(s) con CBU válido · 0 netos negativos
+                <span v-if="totalBloqueadosOmitidos > 0">
+                  · {{ totalBloqueadosOmitidos }} bloqueado(s) excluido(s)
+                </span>
+                <span v-if="ultimaValidacion" class="text-medium-emphasis ms-1">
+                  ({{ ultimaValidacion.toLocaleTimeString() }})
+                </span>
+              </div>
+              <v-btn
+                size="x-small"
+                color="success"
+                variant="outlined"
+                prepend-icon="mdi-refresh"
+                @click="revalidarCuentas"
+              >
+                Revalidar
+              </v-btn>
+            </div>
+          </v-alert>
+        </div>
+
         <!-- Aviso previo a generar: cargos bloqueados y/o pendientes de confirmar bloqueo -->
         <v-alert
           v-if="resumenBloqueos.seleccionadosCount > 0"
@@ -359,7 +615,7 @@ async function ejecutarAcreditacion() {
               color="primary"
               prepend-icon="mdi-bank-transfer-out"
               :loading="isRunning"
-              :disabled="isRunning"
+              :disabled="isRunning || validandoCuentas || !puedeGenerarAcreditacion"
               @click="solicitarConfirmacion"
             >
               Generar Acreditaciones
@@ -378,6 +634,13 @@ async function ejecutarAcreditacion() {
         :aceptar="ejecutarAcreditacion"
       />
     </v-dialog>
+
+    <!-- Diálogo de Detalle de Validación de Cuentas y Netos Negativos -->
+    <ValidacionesDialog
+      v-model="mostrarDialogoValidaciones"
+      :resultados="resultadosValidacion"
+      :codigo-regla-filtrada="codigoReglaDialogo"
+    />
     </v-card>
 
     <!-- Bloqueo de Liquidaciones para Acreditación Bancaria -->

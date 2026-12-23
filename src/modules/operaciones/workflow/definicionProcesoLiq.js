@@ -176,7 +176,7 @@ export const PASOS_PROCESO_LIQ = [
     fase: "distribucion",
     titulo: "Bloqueos y Acreditaciones Bancarias",
     descripcion:
-      "Aplica bloqueos preventivos de cuentas si corresponde y genera el archivo bancario de acreditación (modalidad Ley = 0 o Ley = 1).",
+      "Valida cuentas bancarias (CBU) y netos negativos, aplica bloqueos preventivos si corresponde y genera el archivo bancario de acreditación (modalidad Ley = 0 o Ley = 1).",
     icono: "mdi-bank-transfer",
     sp: "sp/generaArchivoAcred",
     patronLog: ["ACRED", "GENERA_ARCHIVO_ACRED"],
@@ -189,7 +189,7 @@ export const PASOS_PROCESO_LIQ = [
       {
         pasoId: "validacion_post_liq",
         tipo: "recomendada",
-        motivo: "Se recomienda verificar CBUs y netos negativos antes de emitir el archivo bancario.",
+        motivo: "Requiere cuentas bancarias (CBU) validadas (obligatorio) y control/consentimiento ante cargos con NETO < 0.",
       },
     ],
     validacionesAmbito: "acreditaciones",
